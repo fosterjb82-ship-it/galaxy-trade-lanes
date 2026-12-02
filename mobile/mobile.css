@@ -140,3 +140,8 @@ table.t{font-size:13px}.t th,.t td{padding:6px 4px}
 .bocard{width:200px;max-width:100%}
 .ldone{width:46%}
 .facgrid{grid-template-columns:1fr}.focard img{width:80px}.fohead h3{font-size:19px}
+.nh{bottom:calc(64px + env(safe-area-inset-bottom,0px));width:100%;left:0;transform:none}
+.nhtab{gap:6px;padding:5px 8px;font-size:11px}.nhmini img{width:30px;height:18px}.nhn{display:none}
+.nh:hover .nhpanel{display:none}.nh.open .nhpanel{display:flex}
+.nhpanel{width:calc(100% - 16px);max-height:62vh;overflow-y:auto;box-sizing:border-box}
+.nhgrid{grid-template-columns:repeat(2,minmax(0,1fr))}

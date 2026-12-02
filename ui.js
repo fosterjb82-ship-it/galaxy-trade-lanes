@@ -552,6 +552,24 @@ function soundChange(e){const id=e.target.id;if(!/^(snd|vol)-(all|mus|fx)$/.test
   if(id==='snd-all'&&v&&musicWanted&&!Music.on)Music.start()}catch(x){notify('This browser blocked audio.')}
  musicPref();musicUI();return true}
 document.addEventListener('input',e=>{if(e.target.type==='range')soundChange(e)});
+/* ---------- your next hand, between your turns ----------
+   You draw your next 5 cards when your turn ends, so between turns a small tab at the bottom shows them;
+   hover (or tap) to expand it. Only when the screen belongs to one captain: solo against computers, or online.
+   Hidden in pass-and-play, where the device is shared. */
+function nextHandSeat(){if(!s||screen!=='game'||s.over||s.tutorial)return null;
+ const seat=ME!==null?ME:(s.players.filter(p=>!p.bot).length===1?s.players.findIndex(p=>!p.bot):null);
+ if(seat===null||seat<0)return null;const mine=s.current===seat&&s.phase==='action';return mine?null:seat}
+let nhKey='';
+function nextHandTab(){const seat=nextHandSeat(),p=seat!==null?s.players[seat]:null,hand=p&&p.hand&&!p.hand.includes('?')?p.hand:null;
+ let el=$('nexthand');const key=hand?seat+':'+hand.join(','):'';if(key===nhKey)return;nhKey=key;
+ if(!hand||!hand.length){if(el)el.remove();return}
+ if(!el){el=document.createElement('div');el.id='nexthand';el.className='nh';document.body.append(el);
+  el.addEventListener('click',e=>{if(e.target.closest('.nhtab'))el.classList.toggle('open')})}
+ const card=k=>{const c=E.CARDS[k];return '<article class="dtile nhc '+c.cat+' notch" data-k="'+k+'"><div class="art">'+px(SP.cardURL(k),AW,AH)+gainBadge(k)+'</div><div class="pb"><div class="kind">'+(c.cat==='res'?'Resource':'Order')+' · '+(c.cost?c.kind:c.fac?c.kind:'Starter')+'</div><h3>'+c.n+'</h3><p>'+c.t+'</p></div></article>'};
+ el.innerHTML='<button type="button" class="nhtab" aria-label="Your next hand: '+hand.length+' cards. Hover or tap to see them.">'
+  +'<span class="nhlbl">Your next hand</span><span class="nhmini">'+hand.map(k=>'<img class="px" src="'+SP.cardURL(k)+'" width="44" height="26" alt="'+E.CARDS[k].n+'">').join('')+'</span><span class="nhn">'+hand.length+' cards ▴</span></button>'
+  +'<div class="nhpanel"><div class="eyebrow">'+esc(p.name)+' · your next hand · drawn when your last turn ended</div><div class="nhgrid" style="--n:'+hand.length+'">'+hand.map(card).join('')+'</div></div>'}
+setInterval(()=>{try{nextHandTab()}catch(e){}},300);
 // battle music while a pirate boss blockades the lanes (works the same in every build, online included)
 setInterval(()=>{try{Music.setMode(screen==='game'&&s&&s.boss&&!s.over?'battle':'calm')}catch(e){}},400);
 document.addEventListener('change',e=>{if(soundChange(e))e.stopImmediatePropagation()},true);
