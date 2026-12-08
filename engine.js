@@ -255,7 +255,13 @@ function buy(s,k){
  log(s,p.name+' bought '+c.n+'.');ev(s,{t:'buy',k});return true;
 }
 function patrol(s){const p=me(s);if(!live(s)||p.patrolled||p.pool.combat<3||p.pool.fuel<1)return false;
- p.pool.combat-=3;p.pool.fuel--;p.patrolled=true;p.profit+=5;score(p,'patrols',5);if(s.threats&&!s.boss&&s.nextBoss){const was=s.nextBoss;s.nextBoss=Math.min(bossBase(s)+MAX_DELAY,s.nextBoss+PATROL_DELAY);p.delayed=(p.delayed||0)+(s.nextBoss-was);if(s.nextBoss>was)log(s,p.name+"'s patrol pushed the next pirate boss back to round "+s.nextBoss+'.')}log(s,p.name+' cleared a pirate patrol for +5.');ev(s,{t:'patrol'});checkTarget(s);return true}
+ p.pool.combat-=3;p.pool.fuel--;p.patrolled=true;p.profit+=5;score(p,'patrols',5);if(s.threats&&!s.boss&&s.nextBoss){const was=s.nextBoss;s.nextBoss=Math.min(bossBase(s)+MAX_DELAY,s.nextBoss+PATROL_DELAY);p.delayed=(p.delayed||0)+(s.nextBoss-was);if(s.nextBoss>was)log(s,p.name+"'s patrol pushed the next pirate boss back to round "+s.nextBoss+'.')}log(s,p.name+' cleared a pirate patrol for +5.');ev(s,{t:'patrol'});
+ // intel: the patrol learns which boss comes next, for this captain only (the log does not say which)
+ if(s.threats&&!s.boss&&nextThreat(s)){p.intel={key:nextBossKey(s),no:s.bossNo+1};log(s,p.name+"'s patrol intercepted pirate chatter: they know which boss is coming.");ev(s,{t:'intel'})}
+ checkTarget(s);return true}
+const nextBossKey=s=>{const order=s.bossOrder||BOSS_KEYS;return order[s.bossNo%order.length]};
+// a captain's intel on the next boss, while it is still to come (null otherwise)
+function intelFor(s,i){const p=s.players[i],x=p&&p.intel;if(!x||s.boss||x.no!==s.bossNo+1||!BOSSES[x.key])return null;return {key:x.key,...BOSSES[x.key]}}
 /* ---- pirate threats ---- */
 const lastRound=s=>s.winMode==='rounds'?s.maxRounds:Infinity;
 // round the next boss arrives (null while one is active, threats are off, or it would land after the run)
@@ -272,6 +278,7 @@ function spawn(s){if(!s.threats||s.boss||!s.nextBoss||s.round<s.nextBoss||s.roun
  const hp=Math.max(n,Math.round(STAGE_HP[Math.min(s.bossNo,STAGE_HP.length-1)]*b.hp*n));s.bossNo++;
  s.boss={key,name:b.name,trait:b.trait,hp,max:hp,merc:b.merc||MERC,raid:b.raid||RAID,bounty:b.bounty||1,regen:(b.regen||0)*n,
   arrived:s.round,until:s.round+(b.rounds||BOSS_ROUNDS)-1,dmg:s.players.map(()=>0),no:s.bossNo};
+ s.players.forEach(p=>{delete p.intel});
  log(s,b.name+' blockades the trade lanes! No contracts until it is defeated.');return true}
 function hit(s,n){const p=me(s),b=s.boss,d=Math.min(n,b.hp);b.hp-=d;b.dmg[s.current]+=d;p.bossDmg=(p.bossDmg||0)+d;
  if(b.hp<=0){const bounty=b.bounty||1,reward=b.dmg.map((d,i)=>d*bounty+(i===s.current?FINAL_BLOW:0));s.players.forEach((t,i)=>{t.profit+=reward[i];score(t,'boss',reward[i])});
@@ -366,6 +373,6 @@ function botTurn(s){if(s.over||!me(s).bot)return false;for(const _ of botSteps(s
 const commit=f=>function(s,...a){const r=f(s,...a);if(r)clearUndo(s);return r};
 return {canUndo,requestUndo,voteUndo,cancelUndo,undoLabel,undoVoters,
  begin:commit(begin),buy:commit(buy),complete:commit(complete),patrol:commit(patrol),cashIn:commit(cashIn),scrap:commit(scrap),attack:commit(attack),mercs:commit(mercs),
- buyoutTargets,canAfford,LEADER_ROUND,needsFaction,factionsLeft,chooseFaction:commit(chooseFaction),FACTIONS,FACTION_IDS,RES,RLABEL,CARDS,MARKET,CORE,SPECIALISTS,offered,TEMPLATES,create,me,live,canPlay,play,playResources,playAll,canComplete,CASH,end,botTurn,botSteps,deckSize,need,migrate,delayLeft,SHIPS,SHIP_IDS,assignShips,MAX_DELAY,mercCost,BOSSES,BOSS_KEYS,bossClock,BOSS_EVERY,PATROL_DELAY,unseen,confirmBoss,nextThreat,MERC,RAID,FINAL_BLOW,BOSS_ROUNDS};
+ buyoutTargets,canAfford,intelFor,LEADER_ROUND,needsFaction,factionsLeft,chooseFaction:commit(chooseFaction),FACTIONS,FACTION_IDS,RES,RLABEL,CARDS,MARKET,CORE,SPECIALISTS,offered,TEMPLATES,create,me,live,canPlay,play,playResources,playAll,canComplete,CASH,end,botTurn,botSteps,deckSize,need,migrate,delayLeft,SHIPS,SHIP_IDS,assignShips,MAX_DELAY,mercCost,BOSSES,BOSS_KEYS,bossClock,BOSS_EVERY,PATROL_DELAY,unseen,confirmBoss,nextThreat,MERC,RAID,FINAL_BLOW,BOSS_ROUNDS};
 })();
 if(typeof module!=='undefined')module.exports=Engine;

@@ -772,6 +772,15 @@ img.ava{flex:none;border-radius:50%;image-rendering:pixelated}
 .nhgrid{display:grid;grid-template-columns:repeat(var(--n),220px);gap:10px}
 .nhc .art img.px{width:100%;height:auto;aspect-ratio:88/52}
 .nhc p{font-size:13px}
+/* patrol intel: the next boss, revealed to one captain */
+.pc.ttile.intel .art>img.px{filter:none}
+.pc.ttile .itag{position:absolute;left:8px;top:8px;padding:2px 8px;background:#05080fe6;border:2px solid var(--teal);color:var(--teal);font:600 12px var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.pc.ttile .ttrait{font-size:13px;color:#ffd05a;line-height:1.3}
+.intelrow{display:flex;gap:16px;align-items:center;margin:10px 0}
+.intelrow img{width:300px;image-rendering:pixelated;border:2px solid #f0654f}
+.intelrow b{font:700 26px var(--disp);color:#ff9f86}
+.intelrow .trait{color:#ffd05a;margin:6px 0}
+.threat.intel{border-color:var(--teal)}.threat .tiart{width:64px;image-rendering:pixelated;flex:none}
 /* online table additions */
 .roster{display:inline-flex;flex-wrap:wrap;gap:4px 10px;vertical-align:middle}
 .who{position:relative;padding-left:11px;color:var(--mute)}
@@ -1050,7 +1059,13 @@ function buy(s,k){
  log(s,p.name+' bought '+c.n+'.');ev(s,{t:'buy',k});return true;
 }
 function patrol(s){const p=me(s);if(!live(s)||p.patrolled||p.pool.combat<3||p.pool.fuel<1)return false;
- p.pool.combat-=3;p.pool.fuel--;p.patrolled=true;p.profit+=5;score(p,'patrols',5);if(s.threats&&!s.boss&&s.nextBoss){const was=s.nextBoss;s.nextBoss=Math.min(bossBase(s)+MAX_DELAY,s.nextBoss+PATROL_DELAY);p.delayed=(p.delayed||0)+(s.nextBoss-was);if(s.nextBoss>was)log(s,p.name+"'s patrol pushed the next pirate boss back to round "+s.nextBoss+'.')}log(s,p.name+' cleared a pirate patrol for +5.');ev(s,{t:'patrol'});checkTarget(s);return true}
+ p.pool.combat-=3;p.pool.fuel--;p.patrolled=true;p.profit+=5;score(p,'patrols',5);if(s.threats&&!s.boss&&s.nextBoss){const was=s.nextBoss;s.nextBoss=Math.min(bossBase(s)+MAX_DELAY,s.nextBoss+PATROL_DELAY);p.delayed=(p.delayed||0)+(s.nextBoss-was);if(s.nextBoss>was)log(s,p.name+"'s patrol pushed the next pirate boss back to round "+s.nextBoss+'.')}log(s,p.name+' cleared a pirate patrol for +5.');ev(s,{t:'patrol'});
+ // intel: the patrol learns which boss comes next, for this captain only (the log does not say which)
+ if(s.threats&&!s.boss&&nextThreat(s)){p.intel={key:nextBossKey(s),no:s.bossNo+1};log(s,p.name+"'s patrol intercepted pirate chatter: they know which boss is coming.");ev(s,{t:'intel'})}
+ checkTarget(s);return true}
+const nextBossKey=s=>{const order=s.bossOrder||BOSS_KEYS;return order[s.bossNo%order.length]};
+// a captain's intel on the next boss, while it is still to come (null otherwise)
+function intelFor(s,i){const p=s.players[i],x=p&&p.intel;if(!x||s.boss||x.no!==s.bossNo+1||!BOSSES[x.key])return null;return {key:x.key,...BOSSES[x.key]}}
 /* ---- pirate threats ---- */
 const lastRound=s=>s.winMode==='rounds'?s.maxRounds:Infinity;
 // round the next boss arrives (null while one is active, threats are off, or it would land after the run)
@@ -1067,6 +1082,7 @@ function spawn(s){if(!s.threats||s.boss||!s.nextBoss||s.round<s.nextBoss||s.roun
  const hp=Math.max(n,Math.round(STAGE_HP[Math.min(s.bossNo,STAGE_HP.length-1)]*b.hp*n));s.bossNo++;
  s.boss={key,name:b.name,trait:b.trait,hp,max:hp,merc:b.merc||MERC,raid:b.raid||RAID,bounty:b.bounty||1,regen:(b.regen||0)*n,
   arrived:s.round,until:s.round+(b.rounds||BOSS_ROUNDS)-1,dmg:s.players.map(()=>0),no:s.bossNo};
+ s.players.forEach(p=>{delete p.intel});
  log(s,b.name+' blockades the trade lanes! No contracts until it is defeated.');return true}
 function hit(s,n){const p=me(s),b=s.boss,d=Math.min(n,b.hp);b.hp-=d;b.dmg[s.current]+=d;p.bossDmg=(p.bossDmg||0)+d;
  if(b.hp<=0){const bounty=b.bounty||1,reward=b.dmg.map((d,i)=>d*bounty+(i===s.current?FINAL_BLOW:0));s.players.forEach((t,i)=>{t.profit+=reward[i];score(t,'boss',reward[i])});
@@ -1161,7 +1177,7 @@ function botTurn(s){if(s.over||!me(s).bot)return false;for(const _ of botSteps(s
 const commit=f=>function(s,...a){const r=f(s,...a);if(r)clearUndo(s);return r};
 return {canUndo,requestUndo,voteUndo,cancelUndo,undoLabel,undoVoters,
  begin:commit(begin),buy:commit(buy),complete:commit(complete),patrol:commit(patrol),cashIn:commit(cashIn),scrap:commit(scrap),attack:commit(attack),mercs:commit(mercs),
- buyoutTargets,canAfford,LEADER_ROUND,needsFaction,factionsLeft,chooseFaction:commit(chooseFaction),FACTIONS,FACTION_IDS,RES,RLABEL,CARDS,MARKET,CORE,SPECIALISTS,offered,TEMPLATES,create,me,live,canPlay,play,playResources,playAll,canComplete,CASH,end,botTurn,botSteps,deckSize,need,migrate,delayLeft,SHIPS,SHIP_IDS,assignShips,MAX_DELAY,mercCost,BOSSES,BOSS_KEYS,bossClock,BOSS_EVERY,PATROL_DELAY,unseen,confirmBoss,nextThreat,MERC,RAID,FINAL_BLOW,BOSS_ROUNDS};
+ buyoutTargets,canAfford,intelFor,LEADER_ROUND,needsFaction,factionsLeft,chooseFaction:commit(chooseFaction),FACTIONS,FACTION_IDS,RES,RLABEL,CARDS,MARKET,CORE,SPECIALISTS,offered,TEMPLATES,create,me,live,canPlay,play,playResources,playAll,canComplete,CASH,end,botTurn,botSteps,deckSize,need,migrate,delayLeft,SHIPS,SHIP_IDS,assignShips,MAX_DELAY,mercCost,BOSSES,BOSS_KEYS,bossClock,BOSS_EVERY,PATROL_DELAY,unseen,confirmBoss,nextThreat,MERC,RAID,FINAL_BLOW,BOSS_ROUNDS};
 })();
 if(typeof module!=='undefined')module.exports=Engine;
 const Sprites=(function(){
@@ -1905,10 +1921,18 @@ document.addEventListener('click',e=>{if(pressFired){pressFired=false;e.preventD
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&det){hideDetail();e.stopPropagation()}},true);
 addEventListener('scroll',()=>{if(det&&!det.classList.contains('pinned'))hideDetail()},true);
 // desktop: the countdown to the next pirate boss, as a tile the size of a contract (which boss stays secret)
-function threatTile(){const n=E.nextThreat(s);if(!n||s.over||s.boss)return '';const k=n-s.round,dl=E.delayLeft(s);
- return '<article class="pc ttile notch'+(k<=1?' soon':'')+'" title="Next pirate boss: round '+n+'"><div class="art">'+px(SP.bossURL('dread'),AW,AH)+'<div class="tq">?</div>'
+/* ---------- patrol intel: the next boss, for the patrolling captain only ---------- */
+function intelSeat(){if(!s)return null;if(ME!==null)return ME;const humans=s.players.map((p,i)=>i).filter(i=>!s.players[i].bot);
+ if(humans.length===1)return humans[0];return !s.players[s.current].bot&&s.phase==='action'?s.current:null}
+const myIntel=()=>{const i=intelSeat();return i===null?null:E.intelFor(s,i)};
+let intelShown='';
+function intelReveal(){const x=myIntel();if(!x){intelShown='';return}const key=s.id+':'+x.key+':'+intelSeat();if(key===intelShown)return;intelShown=key;
+ if(screen!=='game'||!$('overlay').hidden)return;Music.sfx('boss');
+ modal('<div class="intel"><div class="eyebrow">Pirate patrol · intercepted chatter · only you can see this</div><h2>The next boss is the '+esc(x.name)+'.</h2><div class="intelrow"><img class="px" src="'+SP.bossURL(x.key)+'" alt=""><div><b>'+esc(x.name)+'</b><p class="trait">'+esc(x.trait)+'</p><p class="mute">It stays revealed on your boss countdown until it arrives. The other captains only know that you have intel.</p></div></div><div class="btns"><button class="primary" data-a="close">Got it</button></div></div>')}
+function threatTile(){const n=E.nextThreat(s);if(!n||s.over||s.boss)return '';const k=n-s.round,dl=E.delayLeft(s),x=myIntel();
+ return '<article class="pc ttile notch'+(k<=1?' soon':'')+(x?' intel':'')+'" title="Next pirate boss: round '+n+'"><div class="art">'+(x?px(SP.bossURL(x.key),AW,AH)+'<span class="itag">Your intel</span>':px(SP.bossURL('dread'),AW,AH)+'<div class="tq">?</div>')
   +'<span class="badge tcnt"><b>'+k+'</b>round'+(k===1?'':'s')+'</span>'+(k<=1?'<div class="go blk">NEXT ROUND!</div>':'')+'</div>'
-  +'<div class="pb"><h3>Pirate boss</h3><div class="dest">Arrives in round '+n+' · blocks all contracts</div>'
+  +'<div class="pb"><h3>'+(x?esc(x.name):'Pirate boss')+'</h3><div class="dest">Arrives in round '+n+' · blocks all contracts</div>'+(x?'<div class="ttrait">'+esc(x.trait)+'</div>':'')
   +'<div class="tpips" aria-hidden="true">'+Array.from({length:Math.max(k,E.BOSS_EVERY)},(_,i)=>'<i'+(i<k?' class="on"':'')+'></i>').join('')+'</div>'
   +'<p class="tnote">'+icon('combat',1.6)+(dl?'Pirate patrol pushes it back 1 round · '+dl+' more possible':'Patrols cannot delay it any further')+'</p></div></article>'}
 function ctrCard(c){const p=E.me(s),ready=myTurn()&&E.canComplete(s,c),nd=E.need(c);
@@ -1918,7 +1942,7 @@ function ctrCard(c){const p=E.me(s),ready=myTurn()&&E.canComplete(s,c),nd=E.need
  +'<button class="'+(ready?'primary':'')+'" data-a="complete" data-id="'+c.id+'"'+(ready?'':' disabled')+'>'+(s.boss?'Blockaded':'Deliver')+'</button></div></article>'}
 function bossPanel(compact){const b=s.boss,p=E.me(s),on=myTurn();
  if(!b){const n=E.nextThreat(s);if(!n||s.over)return '';const k=n-s.round;
-  return '<div class="threat'+(k<=1?' soon':'')+'">'+icon('combat',1.6)+'<span class="tcount"><b>'+k+'</b>round'+(k===1?'':'s')+'</span><span>'+(k<=1?'<b>Pirate boss next round!</b> ':'Next pirate boss in round '+n+'. ')+'It blocks all contracts. '+(E.delayLeft(s)?'A pirate patrol can push it back 1 round ('+E.delayLeft(s)+' more possible).':'Patrols cannot delay it any further.')+'</span></div>'}
+  const x=myIntel();return '<div class="threat'+(k<=1?' soon':'')+(x?' intel':'')+'">'+(x?'<img class="px tiart" src="'+SP.bossURL(x.key)+'" alt="">':icon('combat',1.6))+'<span class="tcount"><b>'+k+'</b>round'+(k===1?'':'s')+'</span><span>'+(x?'<b class="acc">Your intel: '+esc(x.name)+'.</b> '+esc(x.trait)+' ':'')+(k<=1?'<b>Pirate boss next round!</b> ':'Next pirate boss in round '+n+'. ')+'It blocks all contracts. '+(E.delayLeft(s)?'A pirate patrol can push it back 1 round ('+E.delayLeft(s)+' more possible).':'Patrols cannot delay it any further.')+'</span></div>'}
  const clk=E.bossClock(s),left=clk.rounds,total=b.until-b.arrived+1,dmgN=p.pool.combat*(p.dbl?2:1),pct=Math.round(b.hp/b.max*100);
  const clock='<div class="bclock'+(left<=1?' last':'')+'" title="Raids at the end of round '+b.until+'"><span class="pips">'+Array.from({length:total},(_,i)=>'<i'+(i<left?' class="on"':'')+'></i>').join('')+'</span><b>'+left+'</b> round'+(left===1?'':'s')+' left · '+clk.turns+' captain turn'+(clk.turns===1?'':'s')+(left<=1?' · <em>last round!</em>':'')+'</div>';
  const btns='<div class="bbtns"><button class="primary" data-a="attack"'+(on&&p.pool.combat>0?'':' disabled')+'>Attack · '+dmgN+' damage'+(p.dbl&&p.pool.combat?' (×2)':'')+'</button><button data-a="mercs"'+(on&&p.pool.cr>=b.merc?'':' disabled')+'>Hire mercenaries · '+b.merc+' cr → 1</button></div>';
@@ -1962,7 +1986,7 @@ const byCost=(a,b)=>E.CARDS[a].cost-E.CARDS[b].cost||(E.CARDS[a].cat==='res'?0:1
 const marketList=all=>{const keys=all||!s?E.MARKET.slice():E.offered(s).slice();return keys.sort((a,b)=>(isSpec(a)-isSpec(b))||byCost(a,b))};
 function moveTiles(p,on){const canP=on&&!p.patrolled&&p.pool.combat>=3&&p.pool.fuel>=1,n=Math.floor(p.pool.cr/E.CASH),canC=on&&n>0;
  const needP=p.patrolled?'Cleared this turn':canP?'Ready to launch':'Need '+Math.max(0,3-p.pool.combat)+' more combat'+(p.pool.fuel<1?' and 1 fuel':'');
- return '<section class="move patrol notch'+(canP?' ready':'')+(p.patrolled?' done':'')+'">'+px(SP.moveURL('patrol'),88,52)+'<div class="mv"><b>Pirate patrol</b><span class="mc">'+icon('combat',1.4)+'3 '+icon('fuel',1.4)+'1 → '+icon('star',1.4)+'+5</span><small>'+needP+' · once per turn'+(E.delayLeft(s)?' · delays the next boss 1 round':'')+'</small></div>'
+ return '<section class="move patrol notch'+(canP?' ready':'')+(p.patrolled?' done':'')+'">'+px(SP.moveURL('patrol'),88,52)+'<div class="mv"><b>Pirate patrol</b><span class="mc">'+icon('combat',1.4)+'3 '+icon('fuel',1.4)+'1 → '+icon('star',1.4)+'+5</span><small>'+needP+' · once per turn'+(E.delayLeft(s)?' · delays the next boss 1 round':'')+(E.nextThreat(s)?' · reveals it to you':'')+'</small></div>'
   +'<button class="'+(canP?'primary':'')+'" data-a="patrol"'+(canP?'':' disabled')+'>'+(p.patrolled?'Patrol cleared':'Launch patrol')+'</button></section>'
   +'<section class="move cash notch'+(canC?' ready':'')+'">'+px(SP.moveURL('cash'),88,52)+'<div class="mv"><b>Cash in</b><span class="mc">'+icon('cr',1.4)+E.CASH+' → '+icon('star',1.4)+'+1</span><small>'+(canC?'You can cash in '+n+'× now':'Any time · as often as you like')+'</small></div>'
   +'<button class="'+(canC?'primary':'')+'" data-a="cash"'+(canC?'':' disabled')+'>Cash in '+E.CASH+' credits</button></section>'}
@@ -2091,6 +2115,7 @@ function feedLine(e){const c=e.k&&E.CARDS[e.k],nm=c?'<b>'+c.n+'</b>':'';
   case 'bossdown':return {i:icon('star',1.6),x:'<b class="acc">'+esc(e.boss)+' destroyed!</b>',cls:'big'};
   case 'undo':return {i:'<span class="undoi">↶</span>',x:'Took back <b>'+esc(E.undoLabel(e.ks))+'</b>',cls:'undo'};
   case 'faction':{const f=FAC(e.f);return {i:f?'<img class="px" src="'+SP.factionURL(e.f)+'" width="20" height="20" alt="">':'',x:'Leads the <b>'+esc(f?f.name:'')+'</b>',cls:'big'}}
+  case 'intel':return {i:icon('combat',1.6),x:'Intercepted pirate chatter: <b>knows the next boss</b>',cls:''};
   case 'leaders':return {i:'<span class="undoi">★</span>',x:'<b>The faction leaders join their fleets</b>',cls:'big'};
   case 'raid':return {i:icon('combat',1.6),x:'<b class="down">'+esc(e.boss)+' raided everyone</b>',cls:'hit'};
  }return {i:'',x:'',cls:''}}
@@ -2207,7 +2232,7 @@ function rules(){modal('<div class="eyebrow">How Smugglers Run works</div><h2>Ev
  +'<p><b class="acc">Advanced cards.</b> Fusion Reactor, Hidden Compartments, Quantum Core and Deep-Core Drill are specialists bought with credits <i>plus</i> 2 of the resource they upgrade (fuel, cargo space, tech or ore), paid from your pool that turn. They are free-to-play resource cards: +4 fuel, 1 cargo and 1 credit; +3 cargo and 2 credits; +4 tech; +3 ore and 1 cargo.</p>'
  +'<p><b class="acc">Factions.</b> An optional setup rule. On their first turn, in turn order, each captain picks one of six factions (one each at a table); its signature card goes straight to their discard pile: Iron Covenant (Covenant Broadside: +3 combat, +1 fuel, order), Lumen Syndicate (Lumen Datacore: +2 tech), Gilded Exchange (Gilded Ledger: +5 credits and an extra deal), Drift Haulers\' Union (Union Ore Hauler: +1 ore, +2 cargo, +1 credit), Ember Cartel (Ember Tanker: +3 fuel, +2 cargo, +2 credits) and Ghost Runners (Ghost Contacts: draw 2, +1 cargo). At the start of round '+E.LEADER_ROUND+' each captain\'s faction leader joins their discard pile: an order card that draws 2 cards and gives 2 orders back (+1 overall). Leaders cannot be scrapped.</p>'
  +'<p><b class="acc">Deals.</b> One deal (purchase) per turn; Brokerage adds one. Bought cards go to your discard pile and have no immediate effect.</p>'
- +'<p><b class="acc">Combat.</b> Combat covers escort requirements. Or spend 3 combat and 1 fuel for a pirate patrol worth +5 favor, once per turn. There are no dice.</p>'
+ +'<p><b class="acc">Combat.</b> Combat covers escort requirements. Or spend 3 combat and 1 fuel for a pirate patrol worth +5 favor, once per turn. A patrol also reveals which pirate boss is coming next, to you alone. There are no dice.</p>'
  +'<p><b class="acc">Buyout Contract.</b> Costs 7. An order card: take a contract another captain already delivered. Pay its resources and cargo space, as if delivering it; its favor moves from them to you, and the card is scrapped.</p>'
  +'<p><b class="acc">Pirate threats.</b> Every '+E.BOSS_EVERY+' rounds a pirate boss blockades the lanes (each pirate patrol pushes the next one back '+E.PATROL_DELAY+' round, at most '+E.MAX_DELAY+' rounds per boss): no contracts can be delivered until it is beaten. Spend combat (1 damage each) or hire mercenaries (usually '+E.MERC+' credits per damage) on your turn. When it falls, every captain earns +1 favor per damage dealt (some bosses pay more) and the final blow earns +'+E.FINAL_BLOW+'. If it survives (usually '+E.BOSS_ROUNDS+' rounds) it raids every captain for '+E.RAID+' favor (double for whoever dealt the least damage) and leaves. Each boss is drawn at random and has its own ability.</p>'
  +'<p><b class="acc">Weapons Officer.</b> Costs 5. An order card: gain 2 combat and draw a card; combat you spend on a boss that turn deals double damage.</p>'
@@ -2260,7 +2285,7 @@ function encyclopedia(sec){sec=sec||'cards';
  else if(sec==='contracts')h='<p class="mute">The '+E.TEMPLATES.length+' contract types (most appear 3 times in the contract deck; the four worth 30+ favor appear twice). Pay the listed resources plus cargo space equal to ore + tech. Contracts worth over 13 favor appear from round 5, and over 20 from round 9.</p><ul class="enc">'+E.TEMPLATES.map((t,i)=>'<li><img class="px" src="'+SP.sceneURL(t.dest,i)+'" width="88" height="52" alt=""><div><div class="kind">To '+esc(t.dest)+' · '+(t.req.combat?'Armed':'Freight')+'</div><b>'+esc(t.name)+'</b><div class="reqs">'+req(t)+'</div></div><strong>'+icon('star',1.6)+'+'+t.profit+'</strong></li>').join('')+'</ul>';
  else if(sec==='threats')h='<p class="mute">With threats on, a boss arrives every '+E.BOSS_EVERY+' rounds, starting in round '+E.BOSS_EVERY+', drawn at random from the six below. Each pirate patrol pushes the next boss back '+E.PATROL_DELAY+' round, at most '+E.MAX_DELAY+' rounds per boss. While one is active no contracts can be delivered. Spend combat (1 damage each, double with a Weapons Officer) or hire mercenaries (usually '+E.MERC+' credits per damage). Beaten: +1 favor per damage dealt, +'+E.FINAL_BLOW+' for the final blow. Survives its deadline (usually '+E.BOSS_ROUNDS+' rounds): raids every captain for '+E.RAID+' favor, double for whoever dealt the least damage.</p><ul class="enc">'+E.BOSS_KEYS.map(k=>{const b=E.BOSSES[k];return '<li><img class="px" src="'+SP.bossURL(k)+'" width="88" height="52" alt=""><div><div class="kind">Pirate boss</div><b>'+b.name+'</b><span>'+b.trait+'</span></div></li>'}).join('')+'</ul>';
  else h='<ul class="enc moves">'
-  +'<li><img class="px" src="'+SP.iconURL('combat')+'" width="40" height="40" alt=""><div><b>Pirate patrol</b><span>Spend 3 combat and 1 fuel for +5 favor. Once per turn.</span></div><strong>'+icon('star',1.6)+'+5</strong></li>'
+  +'<li><img class="px" src="'+SP.iconURL('combat')+'" width="40" height="40" alt=""><div><b>Pirate patrol</b><span>Spend 3 combat and 1 fuel for +5 favor. Once per turn. While a boss is still coming, it also delays it 1 round and reveals which boss it is to you alone.</span></div><strong>'+icon('star',1.6)+'+5</strong></li>'
   +'<li><img class="px" src="'+SP.iconURL('cr')+'" width="40" height="40" alt=""><div><b>Cash in</b><span>Trade '+E.CASH+' credits for 1 favor, as often as you can afford, any time on your turn.</span></div><strong>'+icon('star',1.6)+'+1</strong></li>'
   +'<li><img class="px" src="'+SP.iconURL('cr')+'" width="40" height="40" alt=""><div><b>Scrap a card</b><span>Pay 1 credit to remove one unplayed card in your hand from your deck for good. Once per turn. A smaller deck draws your best cards more often.</span></div><strong>'+icon('cr',1.6)+'1</strong></li>'
   +'<li><img class="px" src="'+SP.iconURL('cargo')+'" width="40" height="40" alt=""><div><b>Cargo space</b><span>You have 1 space each turn. Ore and tech need space to deliver. Hold Rig, Barge and Process Deck add more.</span></div><strong>'+icon('cargo',1.6)+'1</strong></li></ul>';
@@ -2345,7 +2370,7 @@ function nextHandTab(){const seat=nextHandSeat(),p=seat!==null?s.players[seat]:n
  el.innerHTML='<button type="button" class="nhtab" aria-label="Your next hand: '+hand.length+' cards. Hover or tap to see them.">'
   +'<span class="nhlbl">Your next hand</span><span class="nhmini">'+hand.map(k=>'<img class="px" src="'+SP.cardURL(k)+'" width="44" height="26" alt="'+E.CARDS[k].n+'">').join('')+'</span><span class="nhn">'+hand.length+' cards ▴</span></button>'
   +'<div class="nhpanel"><div class="eyebrow">'+esc(p.name)+' · your next hand · drawn when your last turn ended</div><div class="nhgrid" style="--n:'+hand.length+'">'+hand.map(card).join('')+'</div></div>'}
-setInterval(()=>{try{nextHandTab()}catch(e){}},300);
+setInterval(()=>{try{nextHandTab();intelReveal()}catch(e){}},300);
 // battle music while a pirate boss blockades the lanes (works the same in every build, online included)
 setInterval(()=>{try{Music.setMode(screen==='game'&&s&&s.boss&&!s.over?'battle':'calm')}catch(e){}},400);
 document.addEventListener('change',e=>{if(soundChange(e))e.stopImmediatePropagation()},true);

@@ -40,6 +40,7 @@ function viewFor(seat) {
   if (!v.over) v.players.forEach((p, i) => {
     if (i === seat) { p.deck.sort(); return; }
     p.hand = p.hand.map(() => '?'); p.deck = p.deck.map(() => '?');
+    delete p.intel;   // patrol intel on the next boss is private
   });
   return v;
 }

@@ -767,3 +767,12 @@ img.ava{flex:none;border-radius:50%;image-rendering:pixelated}
 .nhgrid{display:grid;grid-template-columns:repeat(var(--n),220px);gap:10px}
 .nhc .art img.px{width:100%;height:auto;aspect-ratio:88/52}
 .nhc p{font-size:13px}
+/* patrol intel: the next boss, revealed to one captain */
+.pc.ttile.intel .art>img.px{filter:none}
+.pc.ttile .itag{position:absolute;left:8px;top:8px;padding:2px 8px;background:#05080fe6;border:2px solid var(--teal);color:var(--teal);font:600 12px var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.pc.ttile .ttrait{font-size:13px;color:#ffd05a;line-height:1.3}
+.intelrow{display:flex;gap:16px;align-items:center;margin:10px 0}
+.intelrow img{width:300px;image-rendering:pixelated;border:2px solid #f0654f}
+.intelrow b{font:700 26px var(--disp);color:#ff9f86}
+.intelrow .trait{color:#ffd05a;margin:6px 0}
+.threat.intel{border-color:var(--teal)}.threat .tiart{width:64px;image-rendering:pixelated;flex:none}
