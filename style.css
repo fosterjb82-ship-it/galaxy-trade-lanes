@@ -776,3 +776,14 @@ img.ava{flex:none;border-radius:50%;image-rendering:pixelated}
 .intelrow b{font:700 26px var(--disp);color:#ff9f86}
 .intelrow .trait{color:#ffd05a;margin:6px 0}
 .threat.intel{border-color:var(--teal)}.threat .tiart{width:64px;image-rendering:pixelated;flex:none}
+/* standings rows open a captain's contracts */
+.stand[data-a=captain]{cursor:pointer}
+.stand[data-a=captain]:hover,.stand[data-a=captain]:focus-visible{border-color:var(--amber);outline:none}
+.caph{display:flex;align-items:center;gap:12px}
+.dctiles{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.dct{display:flex;flex-direction:column;height:auto}
+.dct .art{position:relative;height:auto}.dct .art>img.px{width:100%;height:auto;aspect-ratio:88/52;display:block}
+.dct .pb{padding:8px 10px 10px;gap:5px}.dct h3{font-size:20px}
+.dct .dsrc{font:500 11px var(--mono);letter-spacing:.06em;color:var(--teal)}
+.dct.gone{opacity:.55;border-style:dashed}
+.dctiles .pc.dct{width:auto;max-width:none;min-width:0;flex:none}

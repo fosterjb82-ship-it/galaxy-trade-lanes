@@ -781,6 +781,16 @@ img.ava{flex:none;border-radius:50%;image-rendering:pixelated}
 .intelrow b{font:700 26px var(--disp);color:#ff9f86}
 .intelrow .trait{color:#ffd05a;margin:6px 0}
 .threat.intel{border-color:var(--teal)}.threat .tiart{width:64px;image-rendering:pixelated;flex:none}
+/* standings rows open a captain's contracts */
+.stand[data-a=captain]{cursor:pointer}
+.stand[data-a=captain]:hover,.stand[data-a=captain]:focus-visible{border-color:var(--amber);outline:none}
+.caph{display:flex;align-items:center;gap:12px}
+.dctiles{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.dct{display:flex;flex-direction:column;height:auto}
+.dct .art{position:relative;height:auto}.dct .art>img.px{width:100%;height:auto;aspect-ratio:88/52;display:block}
+.dct .pb{padding:8px 10px 10px;gap:5px}.dct h3{font-size:20px}
+.dct .dsrc{font:500 11px var(--mono);letter-spacing:.06em;color:var(--teal)}
+.dct.gone{opacity:.55;border-style:dashed}
 /* online table additions */
 .roster{display:inline-flex;flex-wrap:wrap;gap:4px 10px;vertical-align:middle}
 .who{position:relative;padding-left:11px;color:var(--mute)}
@@ -1898,6 +1908,7 @@ function detailFor(el){
  if(el.dataset.hand!==undefined){const k=(s.players[viewer()]||{hand:[]}).hand[Number(el.dataset.hand)];return k&&E.CARDS[k]?cardDetail(k):null}
  if(el.dataset.k)return cardDetail(el.dataset.k);
  if(el.dataset.cid){const c=s.board.find(x=>x&&String(x.id)===el.dataset.cid);return c?contractDetail(c):null}
+ if(el.dataset.dn!==undefined){const d=s.done[Number(el.dataset.dn)];return d?contractDetail(d,d):null}
  if(el.dataset.did!==undefined){const seat=typeof vicSeat==='number'?vicSeat:0,d=s.done.filter(x=>x.player===seat)[Number(el.dataset.did)];return d?contractDetail(d,d):null}
  return null}
 function hideDetail(){if(det){det.remove();det=null}}
@@ -1908,7 +1919,7 @@ function showDetail(el,pinned){if(!s)return;const html=detailFor(el);if(!html)re
  if(!DESK){det.classList.add('phone');return}
  let left=r.right/z+16;if(left+dw>W-12)left=r.left/z-dw-16;if(left<12)left=Math.max(12,(W-dw)/2);
  det.style.left=left+'px';det.style.top=Math.max(12,Math.min(H-dh-12,(r.top+r.height/2)/z-dh/2))+'px'}
-const DSEL='.pc[data-hand],.pc[data-mk],.ctr[data-cid],.tcard[data-k],.dtile[data-k],.vcard[data-did]';
+const DSEL='.ctr[data-dn],.pc[data-hand],.pc[data-mk],.ctr[data-cid],.tcard[data-k],.dtile[data-k],.vcard[data-did]';
 document.addEventListener('contextmenu',e=>{const el=e.target.closest&&e.target.closest(DSEL);if(!el)return;e.preventDefault();clearTimeout(dwell);showDetail(el,true)});
 document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;const el=e.target.closest&&e.target.closest(DSEL);
  if(el===dwellEl)return;clearTimeout(dwell);dwellEl=el;if(det&&!det.classList.contains('pinned')&&det._src!==el)hideDetail();
@@ -2165,7 +2176,7 @@ const FAC=id=>E.FACTIONS.find(f=>f.id===id);
 const facIcon=(p,size,cls)=>p&&p.faction&&FAC(p.faction)?'<img class="px facico'+(cls?' '+cls:'')+'" src="'+SP.factionURL(p.faction)+'" width="'+(size||20)+'" height="'+(size||20)+'" alt="'+esc(FAC(p.faction).name)+'" title="'+esc(FAC(p.faction).name)+'">':'';
 function shipPicker(i,n){const taken=new Set(cfg.ships.slice(0,n).filter((x,j)=>j!==i)),mine=cfg.ships[i];
  return '<div class="shippick" role="radiogroup" aria-label="Ship for captain '+(i+1)+'">'+E.SHIPS.map(x=>'<button type="button" class="'+(x.id===mine?'on':'')+'" role="radio" aria-checked="'+(x.id===mine)+'" data-a="pickship" data-id="'+i+'" data-ship="'+x.id+'"'+(taken.has(x.id)?' disabled title="Taken by another captain"':' title="'+x.name+'"')+'><img class="px" src="'+SP.shipURL(x.id)+'" width="40" height="40" alt="'+x.name+'"></button>').join('')+'<span class="shipname">'+esc(shipName(mine))+'</span></div>'}
-function standings(){return s.players.map((t,i)=>({t,i})).sort((a,b)=>b.t.profit-a.t.profit).map(({t,i},rank)=>'<div class="stand'+(i===s.current&&!s.over?' cur':'')+'" data-seat="'+i+'"><i>'+(rank+1)+'</i>'+ava(t,30)+'<div><span>'+esc(t.name)+facIcon(t,20)+'</span><small>'+(t.bot?'CPU · ':'')+t.completed+' deliv · '+E.deckSize(t)+' cards</small>'+(i===s.current&&!s.over?'<em class="playing">playing</em>':'')+'</div><strong>'+t.profit+'</strong></div>').join('')}
+function standings(){return s.players.map((t,i)=>({t,i})).sort((a,b)=>b.t.profit-a.t.profit).map(({t,i},rank)=>'<div class="stand'+(i===s.current&&!s.over?' cur':'')+'" data-seat="'+i+'" data-a="captain" data-id="'+i+'" role="button" tabindex="0" title="View '+esc(t.name)+'\'s delivered contracts"><i>'+(rank+1)+'</i>'+ava(t,30)+'<div><span>'+esc(t.name)+facIcon(t,20)+'</span><small>'+(t.bot?'CPU · ':'')+t.completed+' deliv · '+E.deckSize(t)+' cards</small>'+(i===s.current&&!s.over?'<em class="playing">playing</em>':'')+'</div><strong>'+t.profit+'</strong></div>').join('')}
 function gains(k){const c=E.CARDS[k],out=Object.entries(c.g).map(([r,n])=>'<span class="g" style="--rc:var(--c-'+r+')">'+icon(r,1.4)+'+'+n+'</span>');
  if(c.draw)out.push('<span class="g">+'+c.draw+' draw</span>');if(c.refund)out.push('<span class="g">+'+c.refund+' order</span>');if(c.buys)out.push('<span class="g">+'+c.buys+' buy</span>');if(k==='buyout')out.push('<span class="g" style="--rc:var(--c-combat)">took a contract</span>');if(c.vp)out.push('<span class="g" style="--rc:var(--amber)">'+icon('star',1.4)+'+'+c.vp+' favor</span>');return out.join('')}
 function played(p,hidden){const list=hidden?[]:(p.turnPlayed||[]);
@@ -2257,6 +2268,22 @@ function deckGroups(p,own){const rows=Object.entries(deckCounts(p)).sort(deckSor
 function scrapTiles(p){const sc=p.scrappedCards||[],c={};sc.forEach(k=>c[k]=(c[k]||0)+1);if(!sc.length)return '';
  return '<h3 class="dsub">Scrapped · '+sc.length+'</h3><p class="mute">Removed from the deck for good (scrapped from hand, by Salvage Crew, or a Buyout Contract used up when played).</p><div class="dtiles">'
   +Object.entries(c).sort(deckSort).map(([k,n])=>deckTile(k,n,'',true)).join('')+'</div>'}
+/* a captain's delivered contracts, as contract tiles (from the standings) */
+function viewCaptain(i){if(!s||!s.players[i])return;const p=s.players[i];
+ const order=s.players.map((t,j)=>j).sort((a,b)=>s.players[b].profit-s.players[a].profit);
+ const mine=s.done.map((d,dn)=>({d,dn})).filter(x=>x.d.player===i).sort((a,b)=>(b.d.boughtRound||b.d.round)-(a.d.boughtRound||a.d.round));
+ const lost=s.done.map((d,dn)=>({d,dn})).filter(x=>x.d.from===i&&x.d.player!==i);
+ const tile=({d,dn},gone)=>{const nd=E.need(d),bought=d.fromName&&d.player===i;
+  return '<article class="pc ctr notch dct'+(gone?' gone':'')+'" data-dn="'+dn+'"><div class="art">'+px(SP.sceneURL(d.dest,d.id),AW,AH)+'<span class="badge profit">'+icon('star',1.6)+'+'+d.profit+'</span><div class="go'+(gone?' blk':'')+'">'+(gone?'BOUGHT OUT BY '+esc(s.players[d.player].name).toUpperCase():'ROUND '+(d.boughtRound||d.round)+(bought?' · BOUGHT OUT':''))+'</div></div>'
+   +'<div class="pb"><h3>'+esc(d.name)+'</h3><div class="dest">To '+esc(d.dest)+' · '+(d.req.combat?'Armed':'Freight')+'</div><div class="reqs">'+Object.entries(d.req).map(([r,n])=>tok(r,n,true)).join('')+(nd?tok('cargo',nd,true):'')+'</div>'
+   +(bought?'<small class="dsrc">Taken from '+esc(d.fromName)+' with a Buyout Contract</small>':gone?'':'<small class="dsrc">Delivered in round '+d.round+'</small>')+'</div></article>'};
+ const fav=mine.reduce((a,x)=>a+x.d.profit,0);
+ modal('<div class="eyebrow">'+(s.over?'Run complete':'Round '+s.round)+' · delivered contracts</div><h2 class="caph">'+ava(p,48)+esc(p.name)+facIcon(p,30)+'</h2>'
+  +'<div class="dtabs">'+order.map(j=>'<button class="sm'+(j===i?' on':'')+'" data-a="captain" data-id="'+j+'">'+esc(s.players[j].name)+' · '+s.players[j].completed+'</button>').join('')+'</div>'
+  +'<div class="dpiles"><span><b>'+mine.length+'</b>contracts</span><span><b>'+fav+'</b>favor from them</span><span><b>'+p.profit+'</b>total favor</span>'+(lost.length?'<span><b>'+lost.length+'</b>lost to buyouts</span>':'')+'<span class="mute">'+(DESK?'Right-click':'Press and hold')+' a contract for its full view.</span></div>'
+  +(mine.length?'<div class="dtiles dctiles">'+mine.map(x=>tile(x,false)).join('')+'</div>':'<p class="mute">'+esc(p.name)+' has not delivered a contract yet.</p>')
+  +(lost.length?'<h3 class="dsub">Lost to buyouts · '+lost.length+'</h3><div class="dtiles dctiles">'+lost.map(x=>tile(x,true)).join('')+'</div>':'')
+  +'<div class="btns"><button class="primary" data-a="close">Back</button></div>',true)}
 function viewDeck(){const p=s.players[viewer()];
  const piles=[['Draw',p.deck.length],['Hand',p.hand.length],['Played',p.played.length],['Discard',p.discard.length]];
  modal('<div class="eyebrow">'+esc(p.name)+' · your deck</div><h2>'+E.deckSize(p)+' cards.</h2>'
@@ -2395,6 +2422,7 @@ document.addEventListener('click',e=>{
  else if(a==='end'){s.warned=s.warned||{};s.warned[s.current]=true;act(()=>E.end(s))}
  else if(a==='endAsk')endAsk();
  else if(a==='choosefac'){const f=E.FACTIONS.find(x=>x.id===b.dataset.fac);act(()=>E.chooseFaction(s,b.dataset.fac),'buy');if(f)notify(f.name+': '+E.CARDS[f.card].n+' goes to your discard pile.')}
+ else if(a==='captain'){Music.sfx('tab');viewCaptain(id)}
  else if(a==='undo')act(()=>E.requestUndo(s));
  else if(a==='undocancel')act(()=>E.cancelUndo(s));
  else if(a==='undovote')undoVote(b);
@@ -2422,6 +2450,7 @@ document.addEventListener('keydown',e=>{
   if(e.shiftKey&&(cur===first||cur===$('dialog'))){e.preventDefault();last.focus()}
   else if(!e.shiftKey&&(cur===last||cur===$('dialog'))){e.preventDefault();first.focus()}}
 });
+document.addEventListener('keydown',e=>{const r=e.target.closest&&e.target.closest('.stand[data-a=captain]');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();r.click()}});
 document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.altKey||e.key.toLowerCase()!=='z')return;
  if(!$('overlay').hidden||screen!=='game'||!s||s.tutorial||!myTurn()||!E.canUndo(s)||/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))return;
  e.preventDefault();Music.sfx('tab');act(()=>E.requestUndo(s))});
