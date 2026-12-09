@@ -254,6 +254,9 @@ function pop(el,text,cls,delay){if(calm())return;const r=rectZ(el);if(!r.width)r
 function toss(el,to,delay){if(!to||calm())return;const r=rectZ(el),g=el.cloneNode(true);g.removeAttribute('data-mk');g.classList.remove('flash');g.classList.add('ghost','toss');
  g.style.cssText='left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px;height:'+r.height+'px;--gx:'+(to.x-r.left-r.width/2)+'px;--gy:'+(to.y-r.top-r.height/2)+'px;animation-delay:'+delay+'ms';
  document.body.append(g);setTimeout(()=>g.remove(),1300+delay)}
+const EV_SFX={play:e=>E.CARDS[e.k]&&E.CARDS[e.k].cat==='act'?'action':'play',buy:'buy',deliver:'deliver',patrol:'patrol',cash:'cash',scrap:'scrap',salvage:'scrap',hit:'hit',undo:'tab',faction:'buy',intel:'tab'};
+// was this event made by a click on this screen? (local: any human captain; online: this browser's captain)
+const ownMove=e=>ME!==null?e.who===ME:!!(s.players[e.who]&&!s.players[e.who].bot);
 function animAfter(snap){if(screen!=='game'||!s)return;
  const p=E.me(s),show=myTurn(),hand=show?p.hand.slice():null,board=s.board.map(c=>c&&c.id),key=s.id+':'+s.round+':'+s.current;
  const cur=E.me(s),tp=(cur.turnPlayed||[]).length,profits=s.players.map(x=>x.profit);
@@ -273,6 +276,8 @@ function animAfter(snap){if(screen!=='game'||!s)return;
  // a big batch (instant computer turns, end of a run) just updates the log: no queue of effects
  const evNew=burst?[]:evAll,gap=evNew.length>1?280:0;let last=0;
  evNew.forEach((e,i)=>{const d=i*gap;last=d;
+  // other captains' moves (computer captains, online players) play their sound too; your own moves already did on click
+  if(!ownMove(e)){const snd=EV_SFX[e.t];const n=typeof snd==='function'?snd(e):snd;if(n)Music.sfx(n,d/1000)}
   const li=document.querySelector('.feed li[data-ev="'+e.n+'"]');if(li&&!still){li.classList.add('new');li.style.animationDelay=d+'ms'}
   if(e.t==='buy'){const m=document.querySelector('.mgrid [data-mk="'+e.k+'"]');if(m&&!still){m.classList.add('flash');m.style.animationDelay=d+'ms';
     if(!myTurn())toss(m,mid(document.querySelector('.plate h2')),d)}}

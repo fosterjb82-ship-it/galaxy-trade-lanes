@@ -167,6 +167,7 @@ function setAll(v){allOn=!!v;applyAll()}
 function setAllVol(v){allVol=v;applyAll()}
 function setFx(v){fxOn=!!v}
 function setFxVol(v){fxVol=v}
-document.addEventListener('visibilitychange',()=>{if(!ctx)return;if(document.hidden)ctx.suspend();else if(on)ctx.resume()});
+// pause audio while the page is hidden; resume it on return whenever any sound is on (effects too, not only music)
+document.addEventListener('visibilitychange',()=>{if(!ctx)return;if(document.hidden)ctx.suspend();else if(on||(allOn&&fxOn))ctx.resume()});
 return {start,stop,setVol,sfx,victory,setMode,get mode(){return mode},setAll,setAllVol,setFx,setFxVol,get on(){return on},get vol(){return vol},get allOn(){return allOn},get allVol(){return allVol},get fxOn(){return fxOn},get fxVol(){return fxVol}};
 })();
