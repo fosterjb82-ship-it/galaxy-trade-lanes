@@ -18,7 +18,7 @@ const MAX_PLAYERS = 6, WAIT_MS = 25000;
 
 /* ---------------- table state ---------------- */
 const id = n => crypto.randomBytes(n).toString('hex');
-const defaults = () => ({ actionLimit: 2, winMode: 'rounds', rounds: 16, target: 80, boardSize: 4, threats: true, market: 'standard', order: 'listed', factions: false });
+const defaults = () => ({ actionLimit: 2, winMode: 'rounds', rounds: 16, target: 80, boardSize: 4, threats: true, market: 'standard', order: 'listed', factions: false, slowPenalty: false });
 let T = { server: id(4), hostKey: id(6), version: 1, players: [], hostToken: null, settings: defaults(), game: null, notice: '' };
 try { const saved = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8')); if (saved && saved.server) { T = saved; T.version++; if (T.game) E.migrate(T.game); } } catch (e) { /* fresh table */ }
 const seen = {};                       // token -> last time this browser was heard from
@@ -115,6 +115,7 @@ function lobby(tok, op, body) {
     if (['standard', 'full'].includes(s.market)) S.market = s.market;
     if (['listed', 'random'].includes(s.order)) S.order = s.order;
     if (typeof s.factions === 'boolean') S.factions = s.factions;
+    if (typeof s.slowPenalty === 'boolean') S.slowPenalty = s.slowPenalty;
     changed(); return { ok: true };
   }
   if (op === 'kick') {

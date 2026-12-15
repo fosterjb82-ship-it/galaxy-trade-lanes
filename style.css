@@ -787,3 +787,10 @@ img.ava{flex:none;border-radius:50%;image-rendering:pixelated}
 .dct .dsrc{font:500 11px var(--mono);letter-spacing:.06em;color:var(--teal)}
 .dct.gone{opacity:.55;border-style:dashed}
 .dctiles .pc.dct{width:auto;max-width:none;min-width:0;flex:none}
+/* turn time */
+.turnclock{display:inline-flex;align-items:center;gap:4px;font:500 12px var(--mono);letter-spacing:.06em;color:var(--mute);margin-top:2px}
+.turnclock b{color:var(--ink);font-weight:600}
+.ttot{color:var(--teal)}
+@keyframes nudge{0%,100%{box-shadow:0 0 0 0 rgba(245,165,45,0)}50%{box-shadow:0 0 0 6px rgba(245,165,45,.55)}}
+.nudge{animation:nudge 1s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.nudge{animation:none;outline:3px solid var(--amber)}}

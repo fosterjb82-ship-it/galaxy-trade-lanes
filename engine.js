@@ -76,6 +76,11 @@ function chooseFaction(s,id){if(!needsFaction(s)||!factionsLeft(s).includes(id))
 function assignShips(players){const used=new Set();players.forEach(p=>{if(SHIP_IDS.includes(p.ship)&&!used.has(p.ship))used.add(p.ship);else p.ship=null});
  players.forEach(p=>{if(!p.ship){p.ship=SHIP_IDS.find(id=>!used.has(id))||SHIP_IDS[0];used.add(p.ship)}});return players}
 const BOSS_KEYS=Object.keys(BOSSES),STAGE_HP=[2.4,5.2,6.2];
+// turn timing: human captains' turns are timed from begin() to end(); tests can replace clock.now
+const clock={now:()=>Date.now()};
+// slow-play penalty (setup option): at the end, at most the slowest human captain loses SLOW_PENALTY favor,
+// only if their average turn is at least SLOW_RATIO x the median of the other humans' averages and over SLOW_MIN ms
+const SLOW_PENALTY=5,SLOW_RATIO=1.5,SLOW_MIN=60000,SLOW_TURNS=3;
 const LEADER_ROUND=4; // faction leaders arrive at the start of this round
 const BOSS_EVERY=5,PATROL_DELAY=1,MAX_DELAY=2; // a boss every 5 rounds; each pirate patrol pushes the next one back 1 round, at most 2 rounds per boss
 const BOSS_ROUNDS=3,RAID=5,FINAL_BLOW=5;
@@ -175,7 +180,7 @@ function create(o={}){
    buys:1,actions:s.actionLimit,patrolled:false,scrapped:false,profit:0,completed:0,turnPlayed:[],scrappedCards:[]};
   s.players.push(p);
  });
- s.factions=!!o.factions;
+ s.factions=!!o.factions;s.slowPenalty=!!o.slowPenalty;
  // with factions on, each captain picks one on their first turn, in turn order (see chooseFaction)
  s.players.forEach(p=>{p.faction=null;p.deck=shuffle(s,['scrip','scrip','scrip','scrip','drum','drum','drum','sample','sample','rig']);draw(s,p,5)});
  s.cdeck=shuffle(s,TEMPLATES.flatMap(t=>Array.from({length:t.copies||3},()=>t)).map((t,i)=>{const c={...t,req:{...t.req},id:i};delete c.copies;return c}));
@@ -190,7 +195,7 @@ function create(o={}){
  if(s.order==='random'||o.announceOrder)log(s,'Turn order (random): '+s.players.map(p=>p.name).join(', ')+'.');
  return s;
 }
-function begin(s){if(s.over||s.phase!=='handoff')return false;s.phase='action';me(s).news=[];s.feedFrom=s.evn||0;log(s,me(s).name+' begins a turn.');return true}
+function begin(s){if(s.over||s.phase!=='handoff')return false;s.phase='action';me(s).news=[];if(!me(s).bot)me(s).turnStart=clock.now();s.feedFrom=s.evn||0;log(s,me(s).name+' begins a turn.');return true}
 // Race to a favor target: finalRound marks "someone holds the target this round". It is only provisional:
 // the run ends at the end of the round if anyone still holds it then (a Buyout Contract or a raid can take it away).
 function holders(s){return s.players.filter(p=>p.profit>=s.target)}
@@ -306,17 +311,18 @@ function scrap(s,i){const p=me(s);if(!live(s)||p.scrapped||p.pool.cr<1||!Number.
 function end(s){
  if(!live(s))return false;
  const p=me(s);clearUndo(s);
+ if(typeof p.turnStart==='number'){const dt=Math.max(0,clock.now()-p.turnStart);p.time=(p.time||0)+dt;p.turns=(p.turns||0)+1;p.lastTurn=dt;delete p.turnStart}
  p.discard.push(...p.hand,...p.played);p.hand=[];p.played=[];p.pool=fresh();
  p.buys=1;p.actions=s.actionLimit;p.patrolled=false;p.scrapped=false;p.dbl=false;p.turnPlayed=[];draw(s,p,5);
  s.current++;
  if(s.current>=s.players.length){
   s.current=0;
-  if(s.winMode==='rounds'&&s.round>=s.maxRounds){s.over=true;s.phase='over';log(s,'The run is over. Highest favor wins.');return true}
+  if(s.winMode==='rounds'&&s.round>=s.maxRounds){s.over=true;s.phase='over';log(s,'The run is over. Highest favor wins.');slowPlay(s);return true}
   if(s.boss&&s.round>=s.boss.until)raid(s);
   else if(s.boss&&s.boss.regen&&s.boss.hp<s.boss.max){const r=Math.min(s.boss.regen,s.boss.max-s.boss.hp);s.boss.hp+=r;log(s,s.boss.name+' repaired '+r+' hull.')}
   // race mode: the target is checked here, at the end of the round, after any raid
   if(s.winMode==='profit'){const h=holders(s);
-   if(h.length){s.finalRound=s.round;s.over=true;s.phase='over';log(s,'End of round '+s.round+': '+h.map(p=>p.name).join(' and ')+' '+(h.length>1?'hold':'holds')+' the favor target. The run is over. Highest favor wins.');return true}
+   if(h.length){s.finalRound=s.round;s.over=true;s.phase='over';log(s,'End of round '+s.round+': '+h.map(p=>p.name).join(' and ')+' '+(h.length>1?'hold':'holds')+' the favor target. The run is over. Highest favor wins.');slowPlay(s);return true}
    if(s.finalRound!==null){s.finalRound=null;log(s,'End of round '+s.round+': nobody holds the favor target. The race goes on.')}}
   s.round++;
   if(s.factions&&s.round===LEADER_ROUND){s.players.forEach(p=>{const f=FACTIONS.find(x=>x.id===p.faction);if(f&&f.leader)p.discard.push(f.leader)});
@@ -325,7 +331,15 @@ function end(s){
  }
  s.phase='handoff';return true;
 }
-function migrate(s){if(!s.offer){s.offer=MARKET.slice();s.marketMode='full'}if(s.players.some(p=>!p.ship))assignShips(s.players);(s.bossDone||[]).forEach(r=>{if(!r.seen)r.seen=s.players.map((t,i)=>i)});if(!s.bossOrder)s.bossOrder=BOSS_KEYS.slice();if(s.threats&&s.nextBoss===undefined)s.nextBoss=s.boss?null:Math.max(s.round+1,BOSS_EVERY);if(s.boss&&!s.boss.key){s.boss.key='dread';s.boss.merc=MERC;s.boss.raid=RAID;s.boss.bounty=1;s.boss.regen=0}if(s.threats===undefined){s.threats=false;s.bossNo=0;s.boss=null;s.bossDone=[]}MARKET.forEach(k=>{if(!(k in s.market))s.market[k]=Math.max(10,4+2*s.players.length)});s.players.forEach(p=>{p.scrappedCards=p.scrappedCards||[]});return s}
+// average turn time (ms) of a human captain with enough timed turns, else null
+const avgTurn=p=>!p.bot&&(p.turns||0)>=SLOW_TURNS?p.time/p.turns:null;
+function slowPlay(s){if(!s.slowPenalty||s.slowDone)return;s.slowDone=true;
+ const hs=s.players.map((p,i)=>({p,i,avg:avgTurn(p)})).filter(x=>x.avg!==null);if(hs.length<2)return;
+ const top=Math.max(...hs.map(x=>x.avg));
+ hs.filter(x=>x.avg===top).forEach(x=>{const o=hs.filter(y=>y!==x).map(y=>y.avg).sort((a,b)=>a-b),m=o.length%2?o[(o.length-1)/2]:(o[o.length/2-1]+o[o.length/2])/2;
+  if(x.avg<SLOW_MIN||x.avg<SLOW_RATIO*m)return;const amt=Math.min(SLOW_PENALTY,x.p.profit);x.p.profit-=amt;score(x.p,'slow',-amt);
+  log(s,x.p.name+' took the longest turns (average '+Math.round(x.avg/1000)+' s against a table median of '+Math.round(m/1000)+' s): slow-play penalty −'+amt+' favor.');ev(s,{t:'slow',v:x.i,amt})})}
+function migrate(s){s.players.forEach(p=>{if(typeof p.turnStart==='number')p.turnStart=clock.now()});if(!s.offer){s.offer=MARKET.slice();s.marketMode='full'}if(s.players.some(p=>!p.ship))assignShips(s.players);(s.bossDone||[]).forEach(r=>{if(!r.seen)r.seen=s.players.map((t,i)=>i)});if(!s.bossOrder)s.bossOrder=BOSS_KEYS.slice();if(s.threats&&s.nextBoss===undefined)s.nextBoss=s.boss?null:Math.max(s.round+1,BOSS_EVERY);if(s.boss&&!s.boss.key){s.boss.key='dread';s.boss.merc=MERC;s.boss.raid=RAID;s.boss.bounty=1;s.boss.regen=0}if(s.threats===undefined){s.threats=false;s.bossNo=0;s.boss=null;s.bossDone=[]}MARKET.forEach(k=>{if(!(k in s.market))s.market[k]=Math.max(10,4+2*s.players.length)});s.players.forEach(p=>{p.scrappedCards=p.scrappedCards||[]});return s}
 const W={deal:7,house:8,quarter:6,pack:5,borer:4,barge:3.5,vault:4,gunship:3.5,probe:4,deck:4.5,broker:2,wing:4,buyout:2.5,charter:6,salvage:3.5,weapons:3.5,reactor:5.5,hidden:5.5,quantum:7,drill:6.5};
 const bestBuyout=s=>buyoutTargets(s).sort((a,b)=>b.profit-a.profit)[0];
 function buyoutWorth(s){const t=bestBuyout(s);if(!t)return false;const board=s.board.filter(c=>canComplete(s,c)).map(c=>c.profit);return !board.length||t.profit>Math.max(...board)}
@@ -373,6 +387,6 @@ function botTurn(s){if(s.over||!me(s).bot)return false;for(const _ of botSteps(s
 const commit=f=>function(s,...a){const r=f(s,...a);if(r)clearUndo(s);return r};
 return {canUndo,requestUndo,voteUndo,cancelUndo,undoLabel,undoVoters,
  begin:commit(begin),buy:commit(buy),complete:commit(complete),patrol:commit(patrol),cashIn:commit(cashIn),scrap:commit(scrap),attack:commit(attack),mercs:commit(mercs),
- buyoutTargets,canAfford,intelFor,LEADER_ROUND,needsFaction,factionsLeft,chooseFaction:commit(chooseFaction),FACTIONS,FACTION_IDS,RES,RLABEL,CARDS,MARKET,CORE,SPECIALISTS,offered,TEMPLATES,create,me,live,canPlay,play,playResources,playAll,canComplete,CASH,end,botTurn,botSteps,deckSize,need,migrate,delayLeft,SHIPS,SHIP_IDS,assignShips,MAX_DELAY,mercCost,BOSSES,BOSS_KEYS,bossClock,BOSS_EVERY,PATROL_DELAY,unseen,confirmBoss,nextThreat,MERC,RAID,FINAL_BLOW,BOSS_ROUNDS};
+ buyoutTargets,canAfford,intelFor,clock,avgTurn,SLOW_PENALTY,SLOW_RATIO,SLOW_MIN,SLOW_TURNS,LEADER_ROUND,needsFaction,factionsLeft,chooseFaction:commit(chooseFaction),FACTIONS,FACTION_IDS,RES,RLABEL,CARDS,MARKET,CORE,SPECIALISTS,offered,TEMPLATES,create,me,live,canPlay,play,playResources,playAll,canComplete,CASH,end,botTurn,botSteps,deckSize,need,migrate,delayLeft,SHIPS,SHIP_IDS,assignShips,MAX_DELAY,mercCost,BOSSES,BOSS_KEYS,bossClock,BOSS_EVERY,PATROL_DELAY,unseen,confirmBoss,nextThreat,MERC,RAID,FINAL_BLOW,BOSS_ROUNDS};
 })();
 if(typeof module!=='undefined')module.exports=Engine;

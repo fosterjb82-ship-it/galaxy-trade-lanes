@@ -5,7 +5,7 @@ let s=null,screen='setup',scrollPos=0,handX=0;
 let ME=null;
 const myTurn=()=>!!s&&s.phase==='action'&&!s.over&&(ME===null?!s.players[s.current].bot&&!(typeof playingBack==='function'&&playingBack()):s.current===ME);
 const viewer=()=>ME===null?s.current:ME;
-const cfg={factions:0,order:'listed',humans:1,bots:2,threats:1,market:'standard',cpuSpeed:'normal',winMode:'rounds',rounds:16,actionLimit:2,target:80,boardSize:4,ships:['hauler','courier','corvette','explorer','miner','clipper'],names:['Captain 1','Captain 2','Captain 3','Captain 4','Captain 5','Captain 6']};
+const cfg={slowPenalty:0,factions:0,order:'listed',humans:1,bots:2,threats:1,market:'standard',cpuSpeed:'normal',winMode:'rounds',rounds:16,actionLimit:2,target:80,boardSize:4,ships:['hauler','courier','corvette','explorer','miner','clipper'],names:['Captain 1','Captain 2','Captain 3','Captain 4','Captain 5','Captain 6']};
 const BOTS=['Nova Syndicate','Orion Freight','Vesta Lines','Kestrel Haulage','Pallas Combine'];
 const MUS='lanehaul-music-v1';
 const SCALE=1.5,AW=Math.round(88*SCALE),AH=Math.round(52*SCALE);
@@ -38,6 +38,7 @@ function renderSetup(){
  +field('winMode','Victory',[['rounds','Highest favor after set rounds'],['profit','Race to a favor target']])
  +(cfg.winMode==='rounds'?field('rounds','Run length',[[10,'10 rounds'],[12,'12 rounds'],[16,'16 rounds (recommended)'],[20,'20 rounds']]):field('target','Favor target',[[50,'50 favor'],[80,'80 favor'],[120,'120 favor']]))
  +field('boardSize','Contract board',[[3,'3 contracts'],[4,'4 contracts'],[5,'5 contracts']])
+ +field('slowPenalty','Slow-play penalty',[[0,'Off'],[1,'On: −5 favor for the slowest captain if well over the table']])
  +field('factions','Factions',[[0,'Off'],[1,'On: pick a faction on your first turn']])
  +field('order','Turn order',[['listed','As listed (captains first)'],['random','Random']])
  +field('market','Card market',[['standard','Standard: 6 core + 6 random specialists'],['full','Full: every card']])
@@ -50,7 +51,7 @@ function renderSetup(){
 function start(){collect();scrollPos=0;handX=0;
  const players=Array.from({length:cfg.humans},(_,i)=>({name:(cfg.names[i]||'').trim()||'Captain '+(i+1),ship:cfg.ships[i]}));
  for(let i=0;i<cfg.bots;i++)players.push({name:BOTS[i],bot:true});
- stopPlayback();vicSeat=null;s=E.create({...cfg,factions:!!cfg.factions,threats:cfg.threats!==0,mode:cfg.humans>1?'local':'solo',players});s.cpuSpeed=cfg.cpuSpeed;seenBoss=0;screen='game';
+ stopPlayback();vicSeat=null;s=E.create({...cfg,slowPenalty:!!cfg.slowPenalty,factions:!!cfg.factions,threats:cfg.threats!==0,mode:cfg.humans>1?'local':'solo',players});s.cpuSpeed=cfg.cpuSpeed;seenBoss=0;screen='game';
  if(s.order==='random')notify('Random turn order: '+s.players.map(p=>p.name).join(' → ')+'. '+s.players[0].name+' goes first.');settle();
 }
 const SPEEDS={slow:1100,normal:620,fast:260,instant:0},SPEED_NAMES={slow:'Slow',normal:'Normal',fast:'Fast',instant:'Instant'};
@@ -330,6 +331,7 @@ function feedLine(e){const c=e.k&&E.CARDS[e.k],nm=c?'<b>'+c.n+'</b>':'';
   case 'undo':return {i:'<span class="undoi">↶</span>',x:'Took back <b>'+esc(E.undoLabel(e.ks))+'</b>',cls:'undo'};
   case 'faction':{const f=FAC(e.f);return {i:f?'<img class="px" src="'+SP.factionURL(e.f)+'" width="20" height="20" alt="">':'',x:'Leads the <b>'+esc(f?f.name:'')+'</b>',cls:'big'}}
   case 'intel':return {i:icon('combat',1.6),x:'Intercepted pirate chatter: <b>knows the next boss</b>',cls:''};
+  case 'slow':return {i:'⏱',x:'<b class="down">Slow-play penalty −'+e.amt+'</b> for '+esc((s.players[e.v]||{}).name||'a captain'),cls:'hit'};
   case 'leaders':return {i:'<span class="undoi">★</span>',x:'<b>The faction leaders join their fleets</b>',cls:'big'};
   case 'raid':return {i:icon('combat',1.6),x:'<b class="down">'+esc(e.boss)+' raided everyone</b>',cls:'hit'};
  }return {i:'',x:'',cls:''}}
@@ -355,7 +357,7 @@ function victory(seat){
  const order=s.players.map((t,i)=>i).sort((a,b)=>s.players[b].profit-s.players[a].profit),hi=s.players[order[0]].profit,win=order.filter(i=>s.players[i].profit===hi);
  if(seat===null||!s.players[seat])seat=order[0];vicSeat=seat;
  const t=s.players[seat],sc=scoreOf(t,seat),pos=SRC.map(([k,l,c,ic])=>({k,l,c,ic,v:Math.max(0,sc[k]||0)})).concat(sc.other>0?[{k:'other',l:'Earlier (not itemised)',c:'#6b7894',ic:'star',v:sc.other}]:[]);
- const gain=pos.reduce((a,x)=>a+x.v,0),lossItems=[['raided','Raided by pirates'],['stolen','Bought out by rivals']].map(([k,l])=>({k,l,v:-(sc[k]||0)})).filter(x=>x.v>0),loss=lossItems.reduce((a,x)=>a+x.v,0);
+ const gain=pos.reduce((a,x)=>a+x.v,0),lossItems=[['raided','Raided by pirates'],['stolen','Bought out by rivals'],['slow','Slow-play penalty']].map(([k,l])=>({k,l,v:-(sc[k]||0)})).filter(x=>x.v>0),loss=lossItems.reduce((a,x)=>a+x.v,0);
  const scale=Math.max(gain,1),rank=order.indexOf(seat)+1,mine=s.done.filter(d=>d.player===seat);
  const counts={contracts:mine.filter(d=>!d.fromName).length+' delivered',patrols:Math.round((sc.patrols||0)/5)+' × +5',cash:(sc.cash||0)+' × +1',charter:Math.round((sc.charter||0)/2)+' plays',buyout:mine.filter(d=>d.fromName).length?mine.filter(d=>d.fromName).length+' bought out':'',boss:t.bossDmg?t.bossDmg+' damage dealt':''};
  const bar='<div class="vbar" role="img" aria-label="'+esc(t.name)+' favor by source">'+pos.filter(x=>x.v).map(x=>'<i style="flex:'+x.v+' 1 0;background:'+x.c+'" data-tip="'+x.l+': '+x.v+' ('+Math.round(x.v/scale*100)+'%)"></i>').join('')+(gain?'':'<span class="mute">No favor earned</span>')+'</div>'
@@ -366,7 +368,7 @@ function victory(seat){
  const tabs=order.map((i,r)=>'<button class="vtab'+(i===seat?' on':'')+'" data-a="vic" data-id="'+i+'"><em>#'+(r+1)+'</em>'+ava(s.players[i],30)+esc(s.players[i].name)+facIcon(s.players[i],18)+'<b>'+s.players[i].profit+'</b></button>').join('');
  modal('<div class="vic"><div class="vhead">'+ava(s.players[win[0]],144,'vship')+'<div><div class="eyebrow">Run complete · round '+s.round+(s.winMode==='profit'?' · race to '+s.target:'')+'</div><h2>'+win.map(i=>esc(s.players[i].name)).join(' & ')+(win.length>1?' share the win!':' wins!')+'</h2><p class="mute">Only favor counts. Click a captain to see how they earned it.</p></div><div class="vbig">'+icon('star',3.6)+'<b>'+hi+'</b><span class="eyebrow">winning favor</span></div></div>'
   +'<div class="vtabs">'+tabs+'</div>'
-  +'<div class="vbody"><section class="vscore"><div class="vsh">'+ava(t,64)+'<div><h3>'+esc(t.name)+facIcon(t,26)+'</h3><span class="mute">'+esc(shipName(t.ship))+'</span></div></div><div class="vsh2"><span class="eyebrow">'+(rank===1?'Winner':'#'+rank)+' · '+t.profit+' favor · '+t.completed+' deliveries · '+E.deckSize(t)+' cards</span></div><h4>Score breakdown</h4>'+bar+legend+'</section>'
+  +'<div class="vbody"><section class="vscore"><div class="vsh">'+ava(t,64)+'<div><h3>'+esc(t.name)+facIcon(t,26)+'</h3><span class="mute">'+esc(shipName(t.ship))+'</span></div></div><div class="vsh2"><span class="eyebrow">'+(rank===1?'Winner':'#'+rank)+' · '+t.profit+' favor · '+t.completed+' deliveries · '+E.deckSize(t)+' cards'+(!t.bot&&t.time?' · turn time '+mmss(t.time)+' (avg '+mmss(t.time/t.turns)+')':'')+'</span></div><h4>Score breakdown</h4>'+bar+legend+'</section>'
   +'<section class="vcons"><h4>Contracts delivered · '+mine.length+'</h4><div class="vgrid">'+cards+'</div></section></div>'
   +'<div class="btns"><button class="primary" data-a="setup">New run</button><button data-a="decks" data-id="'+seat+'">Captains\' decks</button><button data-a="review">Review board</button></div></div>',true);
  $('dialog').classList.add('vicdlg');
@@ -379,7 +381,7 @@ const FAC=id=>E.FACTIONS.find(f=>f.id===id);
 const facIcon=(p,size,cls)=>p&&p.faction&&FAC(p.faction)?'<img class="px facico'+(cls?' '+cls:'')+'" src="'+SP.factionURL(p.faction)+'" width="'+(size||20)+'" height="'+(size||20)+'" alt="'+esc(FAC(p.faction).name)+'" title="'+esc(FAC(p.faction).name)+'">':'';
 function shipPicker(i,n){const taken=new Set(cfg.ships.slice(0,n).filter((x,j)=>j!==i)),mine=cfg.ships[i];
  return '<div class="shippick" role="radiogroup" aria-label="Ship for captain '+(i+1)+'">'+E.SHIPS.map(x=>'<button type="button" class="'+(x.id===mine?'on':'')+'" role="radio" aria-checked="'+(x.id===mine)+'" data-a="pickship" data-id="'+i+'" data-ship="'+x.id+'"'+(taken.has(x.id)?' disabled title="Taken by another captain"':' title="'+x.name+'"')+'><img class="px" src="'+SP.shipURL(x.id)+'" width="40" height="40" alt="'+x.name+'"></button>').join('')+'<span class="shipname">'+esc(shipName(mine))+'</span></div>'}
-function standings(){return s.players.map((t,i)=>({t,i})).sort((a,b)=>b.t.profit-a.t.profit).map(({t,i},rank)=>'<div class="stand'+(i===s.current&&!s.over?' cur':'')+'" data-seat="'+i+'" data-a="captain" data-id="'+i+'" role="button" tabindex="0" title="View '+esc(t.name)+'\'s delivered contracts"><i>'+(rank+1)+'</i>'+ava(t,30)+'<div><span>'+esc(t.name)+facIcon(t,20)+'</span><small>'+(t.bot?'CPU · ':'')+t.completed+' deliv · '+E.deckSize(t)+' cards</small>'+(i===s.current&&!s.over?'<em class="playing">playing</em>':'')+'</div><strong>'+t.profit+'</strong></div>').join('')}
+function standings(){return s.players.map((t,i)=>({t,i})).sort((a,b)=>b.t.profit-a.t.profit).map(({t,i},rank)=>'<div class="stand'+(i===s.current&&!s.over?' cur':'')+'" data-seat="'+i+'" data-a="captain" data-id="'+i+'" role="button" tabindex="0" title="View '+esc(t.name)+'\'s delivered contracts"><i>'+(rank+1)+'</i>'+ava(t,30)+'<div><span>'+esc(t.name)+facIcon(t,20)+'</span><small>'+(t.bot?'CPU · ':'')+t.completed+' deliv · '+E.deckSize(t)+' cards'+(!t.bot&&t.time?' · <span class="ttot" title="Total turn time · average '+mmss(t.time/t.turns)+' per turn over '+t.turns+' turns">⏱ '+mmss(t.time)+'</span>':'')+'</small>'+(i===s.current&&!s.over?'<em class="playing">playing</em>':'')+'</div><strong>'+t.profit+'</strong></div>').join('')}
 function gains(k){const c=E.CARDS[k],out=Object.entries(c.g).map(([r,n])=>'<span class="g" style="--rc:var(--c-'+r+')">'+icon(r,1.4)+'+'+n+'</span>');
  if(c.draw)out.push('<span class="g">+'+c.draw+' draw</span>');if(c.refund)out.push('<span class="g">+'+c.refund+' order</span>');if(c.buys)out.push('<span class="g">+'+c.buys+' buy</span>');if(k==='buyout')out.push('<span class="g" style="--rc:var(--c-combat)">took a contract</span>');if(c.vp)out.push('<span class="g" style="--rc:var(--amber)">'+icon('star',1.4)+'+'+c.vp+' favor</span>');return out.join('')}
 function played(p,hidden){const list=hidden?[]:(p.turnPlayed||[]);
@@ -393,7 +395,7 @@ function render(){
  $('status').innerHTML=(s.over?'Run complete':'Round <b>'+s.round+(s.winMode==='rounds'?' / '+s.maxRounds:'')+'</b> · <b>'+esc(p.name)+'</b>')+(s.finalRound&&!s.over?' · <b class="acc">target reached: ends after this round if still held</b>':'')+(s.winMode==='profit'?' · first to '+s.target:'');
  const watching=hidden&&!s.over&&s.phase==='action'&&(ME!==null||p.bot);
  const hasRes=p.hand.some(k=>E.CARDS[k]&&E.CARDS[k].cat==='res'),playable=!hidden&&p.hand.some((k,i)=>E.canPlay(s,i)),backsUp=hidden&&!watching&&!s.over&&p.hand.length>0,mode=watching||playable||backsUp?'play':'shop';
- const rail='<aside class="rail"><section class="panel plate notch"><div class="plateid">'+ava(p,64)+'<div><div class="eyebrow">'+(p.bot?'Computer captain':'Active captain')+'</div><h2>'+esc(p.name)+facIcon(p,26)+'</h2>'+(p.faction?'<div class="facline" style="--fc:'+FAC(p.faction).color+'">'+esc(FAC(p.faction).name)+'</div>':'')+'</div></div><div class="profit">'+icon('star',2.4)+'<b>'+p.profit+'</b><span class="eyebrow">Favor</span></div>'
+ const rail='<aside class="rail"><section class="panel plate notch"><div class="plateid">'+ava(p,64)+'<div><div class="eyebrow">'+(p.bot?'Computer captain':'Active captain')+'</div><h2>'+esc(p.name)+facIcon(p,26)+'</h2>'+turnClock()+(p.faction?'<div class="facline" style="--fc:'+FAC(p.faction).color+'">'+esc(FAC(p.faction).name)+'</div>':'')+'</div></div><div class="profit">'+icon('star',2.4)+'<b>'+p.profit+'</b><span class="eyebrow">Favor</span></div>'
   +'<div class="chips"><div class="chip"><span class="eyebrow">Deals</span><b>'+p.buys+'</b></div><div class="chip"><span class="eyebrow">Orders</span><b>'+(s.actionLimit?p.actions:'∞')+'</b></div></div></section>'
   +feedPanel()+moveTiles(p,on)
   +'<section class="panel notch"><div class="eyebrow">Standings</div>'+standings()+'</section>'
@@ -445,6 +447,7 @@ function rules(){modal('<div class="eyebrow">How Smugglers Run works</div><h2>Ev
  +'<p><b class="acc">Taking back.</b> Back takes back your last card play, one step at a time, until you buy, deliver, patrol, cash in, scrap, hit a boss or end your turn. A card that drew cards cannot be taken back, since you have seen the new cards. With other human captains in the game, every one of them must agree; against computer captains it is instant.</p>'
  +'<p><b class="acc">Advanced cards.</b> Fusion Reactor, Hidden Compartments, Quantum Core and Deep-Core Drill are specialists bought with credits <i>plus</i> 2 of the resource they upgrade (fuel, cargo space, tech or ore), paid from your pool that turn. They are free-to-play resource cards: +4 fuel, 1 cargo and 1 credit; +3 cargo and 2 credits; +4 tech; +3 ore and 1 cargo.</p>'
  +'<p><b class="acc">Factions.</b> An optional setup rule. On their first turn, in turn order, each captain picks one of six factions (one each at a table); its signature card goes straight to their discard pile: Iron Covenant (Covenant Broadside: +3 combat, +1 fuel, order), Lumen Syndicate (Lumen Datacore: +2 tech), Gilded Exchange (Gilded Ledger: +5 credits and an extra deal), Drift Haulers\' Union (Union Ore Hauler: +1 ore, +2 cargo, +1 credit), Ember Cartel (Ember Tanker: +3 fuel, +2 cargo, +2 credits) and Ghost Runners (Ghost Contacts: draw 2, +1 cargo). At the start of round '+E.LEADER_ROUND+' each captain\'s faction leader joins their discard pile: an order card that draws 2 cards and gives 2 orders back (+1 overall). Leaders cannot be scrapped.</p>'
+ +'<p><b class="acc">Turn time.</b> Each human captain\'s turn time is tracked (shown in the standings). After 30 seconds without a move a chime reminds the active captain. With the optional slow-play penalty, at the end of the run the captain with the slowest average turn loses '+E.SLOW_PENALTY+' favor, but only if that average is over '+(E.SLOW_MIN/1000)+' seconds and at least '+Math.round((E.SLOW_RATIO-1)*100)+'% longer than the other captains\' typical average (at least '+E.SLOW_TURNS+' turns each, two or more human captains).</p>'
  +'<p><b class="acc">Deals.</b> One deal (purchase) per turn; Brokerage adds one. Bought cards go to your discard pile and have no immediate effect.</p>'
  +'<p><b class="acc">Combat.</b> Combat covers escort requirements. Or spend 3 combat and 1 fuel for a pirate patrol worth +5 favor, once per turn. A patrol also reveals which pirate boss is coming next, to you alone. There are no dice.</p>'
  +'<p><b class="acc">Buyout Contract.</b> Costs 7. An order card: take a contract another captain already delivered. Pay its resources and cargo space, as if delivering it; its favor moves from them to you, and the card is scrapped.</p>'
@@ -587,6 +590,22 @@ document.addEventListener('input',e=>{if(e.target.type==='range')soundChange(e)}
    You draw your next 5 cards when your turn ends, so between turns a small tab at the bottom shows them;
    hover (or tap) to expand it. Only when the screen belongs to one captain: solo against computers, or online.
    Hidden in pass-and-play, where the device is shared. */
+/* ---------- turn time ---------- */
+const mmss=ms=>{const t=Math.max(0,Math.round(ms/1000));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+let turnSeen={key:'',at:0};
+// when did the current turn start, by this screen's clock (online: when this browser first saw it)
+function liveTurnStart(){if(!s||s.over||s.phase!=='action')return null;const key=s.id+':'+s.round+':'+s.current;
+ if(turnSeen.key!==key)turnSeen={key,at:Date.now()};const p=E.me(s);if(p.bot)return null;return ME===null&&typeof p.turnStart==='number'?p.turnStart:turnSeen.at}
+const turnClock=()=>'<span class="turnclock" title="This turn so far">⏱ <b>0:00</b></span>';
+function tickClocks(){const st=liveTurnStart();document.querySelectorAll('.turnclock').forEach(el=>{el.hidden=st===null;if(st!==null){const b=el.querySelector('b');const v=mmss(Date.now()-st);if(b.textContent!==v)b.textContent=v}})}
+// a nudge after 30 s without a click, tap or key press during your own turn; repeats every 30 s
+const NUDGE_MS=30000;let lastInput=Date.now(),lastNudge=0;
+['pointerdown','keydown','wheel','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{lastInput=Date.now();document.querySelectorAll('.nudge').forEach(x=>x.classList.remove('nudge'))},true));
+function nudgeCheck(){if(!s||screen!=='game'||s.over||!myTurn())return;
+ const st=liveTurnStart();if(st===null)return;const idle=Date.now()-Math.max(lastInput,st,lastNudge);
+ if(idle<NUDGE_MS)return;lastNudge=Date.now();Music.sfx('nudge');notify('Still your turn, '+E.me(s).name+': '+mmss(Date.now()-st)+' so far.');
+ document.querySelectorAll('[data-a=endAsk]').forEach(x=>x.classList.add('nudge'))}
+setInterval(()=>{try{tickClocks();nudgeCheck()}catch(e){}},1000);
 function nextHandSeat(){if(!s||screen!=='game'||s.over||s.tutorial)return null;
  const seat=ME!==null?ME:(s.players.filter(p=>!p.bot).length===1?s.players.findIndex(p=>!p.bot):null);
  if(seat===null||seat<0)return null;const mine=s.current===seat&&s.phase==='action';return mine?null:seat}
