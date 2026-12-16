@@ -41,7 +41,7 @@ You run a small game server on your own computer, and Cloudflare gives it a temp
 **Good to know**
 - The server runs the rules; each browser sees only its own hand. Moves out of turn are refused.
 - Closed a tab? Open the same link again in the same browser to get your seat back. The table is also saved to `server/saved-game.json`, so restarting the server resumes it (with a new friends' link).
-- Records: at an online table the Records button shows the table's own list, kept by the server in `server/records.json` (best 50, with each captain's rank, table size and date), so the host and every guest see the same records. They survive server restarts and new friends' links. Records from before this change stayed in each player's browser and are not carried over.
+- Records: at an online table the Records button shows the table's own list, kept by the server in `server/records.json` (best 50, with each captain's rank, table size and date), so the host and every guest see the same records. They survive server restarts and new friends' links. Records saved earlier in the host's browser are added to the shared list automatically the first time the host opens the table after updating (once; checked and deduplicated by the server). Guests' old browser records are not added.
 - The host can **Skip turn** for a captain who has left, **Remove** captains or **Make host** someone else in the lobby, and **End run** to return everyone to the lobby.
 - Anyone with the friends' link can join until the run starts, so share it only with your group.
 - Rebuild the online page after changing the game: `bash build-online.sh` (the server serves `online/index.html`).

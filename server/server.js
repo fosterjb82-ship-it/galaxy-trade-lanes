@@ -35,8 +35,26 @@ function recordGame() {
     RECORDS.push({ id: g.id + ':' + i, name: p.name, profit: p.profit, done: p.completed, round: g.round, mode: g.winMode, limit: g.actionLimit,
       rank: 1 + g.players.filter(t => t.profit > p.profit).length, captains: g.players.length, when });
   });
-  RECORDS = RECORDS.sort((x, y) => y.profit - x.profit || y.when - x.when).slice(0, REC_MAX);
+  saveRecords();
+}
+function saveRecords() {
+  RECORDS = RECORDS.sort((x, y) => y.profit - x.profit || (y.when || 0) - (x.when || 0)).slice(0, REC_MAX);
   try { fs.writeFileSync(REC_FILE, JSON.stringify(RECORDS)); } catch (e) { console.error('Could not save records:', e.message); }
+}
+/* The host's browser sends the records it saved before records moved to the server (once). Only well-formed rows are kept. */
+function importRecords(rows) {
+  if (!Array.isArray(rows)) return 0;
+  const ok = n => Number.isInteger(n) && n >= 0 && n <= 9999;
+  let added = 0;
+  rows.slice(0, 200).forEach(r => {
+    if (!r || typeof r.id !== 'string' || r.id.length > 80 || typeof r.name !== 'string' || !r.name.trim()) return;
+    if (![r.profit, r.rank, r.round].every(ok) || !['rounds', 'profit'].includes(r.mode) || ![0, 2].includes(r.limit)) return;
+    if (RECORDS.some(x => x.id === r.id)) return;
+    RECORDS.push({ id: r.id, name: r.name.trim().slice(0, 24), profit: r.profit, done: ok(r.done) ? r.done : 0, round: r.round, mode: r.mode, limit: r.limit, rank: r.rank, imported: true });
+    added++;
+  });
+  if (added) saveRecords();
+  return added;
 }
 recordGame();
 let saveTimer = null;
@@ -108,6 +126,11 @@ function act(tok, fn, args) {
 function lobby(tok, op, body) {
   const me = player(tok); if (!me) return { ok: false, error: 'Join first.' };
   const host = T.hostToken === me.token;
+  if (op === 'records') {
+    if (!host) return { ok: false, error: 'Only the host can add old records.' };
+    const added = importRecords(body.records); if (added) changed();
+    return { ok: true, added };
+  }
   if (op === 'ship') {
     if (T.game && !T.game.over) return { ok: false, error: 'Ships are chosen in the lobby.' };
     const k = String(body.ship || '');

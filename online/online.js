@@ -59,7 +59,13 @@ function lobbyScreen(p){screen='setup';const host=p.you.host,S=p.settings;
 function myShip(p){const mine=p.players[p.you.seat]||{},taken=new Set(p.players.filter(x=>x.seat!==p.you.seat).map(x=>x.ship));
  return '<div class="olship"><label>Your ship</label><div class="shippick">'+E.SHIPS.map(x=>'<button type="button" class="'+(x.id===mine.ship?'on':'')+'" data-a="olship" data-ship="'+x.id+'"'+(taken.has(x.id)?' disabled title="Taken"':' title="'+x.name+'"')+'><img class="px" src="'+SP.shipURL(x.id)+'" width="40" height="40" alt="'+x.name+'"></button>').join('')+'<span class="shipname">'+esc(shipName(mine.ship))+'</span></div></div>'}
 /* ---------- applying what the server sends ---------- */
-function apply(p){last=p;
+// once per browser: the host hands the records this browser saved earlier to the table's shared list
+let importing=false;
+async function importOld(){const KEY=REC+'-shared';let done=null;try{done=localStorage.getItem(KEY)}catch(e){}if(done||importing)return;
+ const a=records();if(!a.length){try{localStorage.setItem(KEY,'1')}catch(e){}return}
+ importing=true;const r=await post('/api/lobby',{op:'records',records:a});importing=false;
+ if(r&&r.ok){try{localStorage.setItem(KEY,'1')}catch(e){}if(r.added)notify(r.added+' earlier record'+(r.added===1?'':'s')+' from this browser added to the table records.')}}
+function apply(p){last=p;if(p.you&&p.you.host)importOld();
  if(p.server&&serverId&&p.server!==serverId){forget();return joinScreen('That table was closed. Join the new one.')}
  if(!p.you){forget();return joinScreen(lobbySeen?'You are no longer at this table.':'')}
  lobbySeen=true;
