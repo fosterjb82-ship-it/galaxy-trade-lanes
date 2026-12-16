@@ -180,7 +180,7 @@ function create(o={}){
    buys:1,actions:s.actionLimit,patrolled:false,scrapped:false,profit:0,completed:0,turnPlayed:[],scrappedCards:[]};
   s.players.push(p);
  });
- s.factions=!!o.factions;s.slowPenalty=!!o.slowPenalty;
+ s.factions=!!o.factions;s.slowPenalty=!!o.slowPenalty;s.patrolReward=PATROL_VALUES.includes(+o.patrolReward)?+o.patrolReward:PATROL_DEFAULT;
  // with factions on, each captain picks one on their first turn, in turn order (see chooseFaction)
  s.players.forEach(p=>{p.faction=null;p.deck=shuffle(s,['scrip','scrip','scrip','scrip','drum','drum','drum','sample','sample','rig']);draw(s,p,5)});
  s.cdeck=shuffle(s,TEMPLATES.flatMap(t=>Array.from({length:t.copies||3},()=>t)).map((t,i)=>{const c={...t,req:{...t.req},id:i};delete c.copies;return c}));
@@ -259,8 +259,10 @@ function buy(s,k){
  p.pool.cr-=c.cost;Object.entries(c.pay||{}).forEach(([r,n])=>p.pool[r]-=n);p.buys--;p.discard.push(k);s.market[k]--;
  log(s,p.name+' bought '+c.n+'.');ev(s,{t:'buy',k});return true;
 }
+const PATROL_DEFAULT=5,PATROL_VALUES=[1,2,3,4,5];
+const patrolValue=s=>PATROL_VALUES.includes(s&&s.patrolReward)?s.patrolReward:PATROL_DEFAULT;
 function patrol(s){const p=me(s);if(!live(s)||p.patrolled||p.pool.combat<3||p.pool.fuel<1)return false;
- p.pool.combat-=3;p.pool.fuel--;p.patrolled=true;p.profit+=5;score(p,'patrols',5);if(s.threats&&!s.boss&&s.nextBoss){const was=s.nextBoss;s.nextBoss=Math.min(bossBase(s)+MAX_DELAY,s.nextBoss+PATROL_DELAY);p.delayed=(p.delayed||0)+(s.nextBoss-was);if(s.nextBoss>was)log(s,p.name+"'s patrol pushed the next pirate boss back to round "+s.nextBoss+'.')}log(s,p.name+' cleared a pirate patrol for +5.');ev(s,{t:'patrol'});
+ p.pool.combat-=3;p.pool.fuel--;p.patrolled=true;const pv=patrolValue(s);p.profit+=pv;score(p,'patrols',pv);if(s.threats&&!s.boss&&s.nextBoss){const was=s.nextBoss;s.nextBoss=Math.min(bossBase(s)+MAX_DELAY,s.nextBoss+PATROL_DELAY);p.delayed=(p.delayed||0)+(s.nextBoss-was);if(s.nextBoss>was)log(s,p.name+"'s patrol pushed the next pirate boss back to round "+s.nextBoss+'.')}log(s,p.name+' cleared a pirate patrol for +'+pv+'.');ev(s,{t:'patrol',v:pv});
  // intel: the patrol learns which boss comes next, for this captain only (the log does not say which)
  if(s.threats&&!s.boss&&nextThreat(s)){p.intel={key:nextBossKey(s),no:s.bossNo+1};log(s,p.name+"'s patrol intercepted pirate chatter: they know which boss is coming.");ev(s,{t:'intel'})}
  checkTarget(s);return true}
@@ -339,7 +341,7 @@ function slowPlay(s){if(!s.slowPenalty||s.slowDone)return;s.slowDone=true;
  hs.filter(x=>x.avg===top).forEach(x=>{const o=hs.filter(y=>y!==x).map(y=>y.avg).sort((a,b)=>a-b),m=o.length%2?o[(o.length-1)/2]:(o[o.length/2-1]+o[o.length/2])/2;
   if(x.avg<SLOW_MIN||x.avg<SLOW_RATIO*m)return;const amt=Math.min(SLOW_PENALTY,x.p.profit);x.p.profit-=amt;score(x.p,'slow',-amt);
   log(s,x.p.name+' took the longest turns (average '+Math.round(x.avg/1000)+' s against a table median of '+Math.round(m/1000)+' s): slow-play penalty −'+amt+' favor.');ev(s,{t:'slow',v:x.i,amt})})}
-function migrate(s){s.players.forEach(p=>{if(typeof p.turnStart==='number')p.turnStart=clock.now()});if(!s.offer){s.offer=MARKET.slice();s.marketMode='full'}if(s.players.some(p=>!p.ship))assignShips(s.players);(s.bossDone||[]).forEach(r=>{if(!r.seen)r.seen=s.players.map((t,i)=>i)});if(!s.bossOrder)s.bossOrder=BOSS_KEYS.slice();if(s.threats&&s.nextBoss===undefined)s.nextBoss=s.boss?null:Math.max(s.round+1,BOSS_EVERY);if(s.boss&&!s.boss.key){s.boss.key='dread';s.boss.merc=MERC;s.boss.raid=RAID;s.boss.bounty=1;s.boss.regen=0}if(s.threats===undefined){s.threats=false;s.bossNo=0;s.boss=null;s.bossDone=[]}MARKET.forEach(k=>{if(!(k in s.market))s.market[k]=Math.max(10,4+2*s.players.length)});s.players.forEach(p=>{p.scrappedCards=p.scrappedCards||[]});return s}
+function migrate(s){if(!PATROL_VALUES.includes(s.patrolReward))s.patrolReward=PATROL_DEFAULT;s.players.forEach(p=>{if(typeof p.turnStart==='number')p.turnStart=clock.now()});if(!s.offer){s.offer=MARKET.slice();s.marketMode='full'}if(s.players.some(p=>!p.ship))assignShips(s.players);(s.bossDone||[]).forEach(r=>{if(!r.seen)r.seen=s.players.map((t,i)=>i)});if(!s.bossOrder)s.bossOrder=BOSS_KEYS.slice();if(s.threats&&s.nextBoss===undefined)s.nextBoss=s.boss?null:Math.max(s.round+1,BOSS_EVERY);if(s.boss&&!s.boss.key){s.boss.key='dread';s.boss.merc=MERC;s.boss.raid=RAID;s.boss.bounty=1;s.boss.regen=0}if(s.threats===undefined){s.threats=false;s.bossNo=0;s.boss=null;s.bossDone=[]}MARKET.forEach(k=>{if(!(k in s.market))s.market[k]=Math.max(10,4+2*s.players.length)});s.players.forEach(p=>{p.scrappedCards=p.scrappedCards||[]});return s}
 const W={deal:7,house:8,quarter:6,pack:5,borer:4,barge:3.5,vault:4,gunship:3.5,probe:4,deck:4.5,broker:2,wing:4,buyout:2.5,charter:6,salvage:3.5,weapons:3.5,reactor:5.5,hidden:5.5,quantum:7,drill:6.5};
 const bestBuyout=s=>buyoutTargets(s).sort((a,b)=>b.profit-a.profit)[0];
 function buyoutWorth(s){const t=bestBuyout(s);if(!t)return false;const board=s.board.filter(c=>canComplete(s,c)).map(c=>c.profit);return !board.length||t.profit>Math.max(...board)}
@@ -387,6 +389,6 @@ function botTurn(s){if(s.over||!me(s).bot)return false;for(const _ of botSteps(s
 const commit=f=>function(s,...a){const r=f(s,...a);if(r)clearUndo(s);return r};
 return {canUndo,requestUndo,voteUndo,cancelUndo,undoLabel,undoVoters,
  begin:commit(begin),buy:commit(buy),complete:commit(complete),patrol:commit(patrol),cashIn:commit(cashIn),scrap:commit(scrap),attack:commit(attack),mercs:commit(mercs),
- buyoutTargets,canAfford,intelFor,clock,avgTurn,SLOW_PENALTY,SLOW_RATIO,SLOW_MIN,SLOW_TURNS,LEADER_ROUND,needsFaction,factionsLeft,chooseFaction:commit(chooseFaction),FACTIONS,FACTION_IDS,RES,RLABEL,CARDS,MARKET,CORE,SPECIALISTS,offered,TEMPLATES,create,me,live,canPlay,play,playResources,playAll,canComplete,CASH,end,botTurn,botSteps,deckSize,need,migrate,delayLeft,SHIPS,SHIP_IDS,assignShips,MAX_DELAY,mercCost,BOSSES,BOSS_KEYS,bossClock,BOSS_EVERY,PATROL_DELAY,unseen,confirmBoss,nextThreat,MERC,RAID,FINAL_BLOW,BOSS_ROUNDS};
+ patrolValue,PATROL_DEFAULT,PATROL_VALUES,buyoutTargets,canAfford,intelFor,clock,avgTurn,SLOW_PENALTY,SLOW_RATIO,SLOW_MIN,SLOW_TURNS,LEADER_ROUND,needsFaction,factionsLeft,chooseFaction:commit(chooseFaction),FACTIONS,FACTION_IDS,RES,RLABEL,CARDS,MARKET,CORE,SPECIALISTS,offered,TEMPLATES,create,me,live,canPlay,play,playResources,playAll,canComplete,CASH,end,botTurn,botSteps,deckSize,need,migrate,delayLeft,SHIPS,SHIP_IDS,assignShips,MAX_DELAY,mercCost,BOSSES,BOSS_KEYS,bossClock,BOSS_EVERY,PATROL_DELAY,unseen,confirmBoss,nextThreat,MERC,RAID,FINAL_BLOW,BOSS_ROUNDS};
 })();
 if(typeof module!=='undefined')module.exports=Engine;
