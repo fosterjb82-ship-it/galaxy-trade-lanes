@@ -22,9 +22,26 @@ const defaults = () => ({ actionLimit: 2, winMode: 'rounds', rounds: 16, target:
 let T = { server: id(4), hostKey: id(6), version: 1, players: [], hostToken: null, settings: defaults(), game: null, notice: '' };
 try { const saved = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8')); if (saved && saved.server) { T = saved; T.version++; if (T.game) E.migrate(T.game); } } catch (e) { /* fresh table */ }
 const seen = {};                       // token -> last time this browser was heard from
+/* Captain records for this table, kept on the server so every captain sees the same list
+   (guests' browsers lose their own storage whenever the tunnel address changes). */
+const REC_FILE = path.join(__dirname, 'records.json'), REC_MAX = 50;
+let RECORDS = [];
+try { const r = JSON.parse(fs.readFileSync(REC_FILE, 'utf8')); if (Array.isArray(r)) RECORDS = r; } catch (e) { /* no records yet */ }
+function recordGame() {
+  const g = T.game; if (!g || !g.over || T.recordedGame === g.id) return;
+  T.recordedGame = g.id; const when = Date.now();
+  g.players.forEach((p, i) => {
+    if (p.bot || RECORDS.some(r => r.id === g.id + ':' + i)) return;
+    RECORDS.push({ id: g.id + ':' + i, name: p.name, profit: p.profit, done: p.completed, round: g.round, mode: g.winMode, limit: g.actionLimit,
+      rank: 1 + g.players.filter(t => t.profit > p.profit).length, captains: g.players.length, when });
+  });
+  RECORDS = RECORDS.sort((x, y) => y.profit - x.profit || y.when - x.when).slice(0, REC_MAX);
+  try { fs.writeFileSync(REC_FILE, JSON.stringify(RECORDS)); } catch (e) { console.error('Could not save records:', e.message); }
+}
+recordGame();
 let saveTimer = null;
 function changed(note) {
-  T.version++; if (note !== undefined) T.notice = note;
+  T.version++; if (note !== undefined) T.notice = note; recordGame();
   clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { fs.writeFileSync(SAVE_FILE, JSON.stringify(T)); } catch (e) { console.error('Could not save:', e.message); } }, 300);
   wake();
 }
@@ -50,7 +67,7 @@ function packet(tok) {
     version: T.version, server: T.server, notice: T.notice,
     you: me ? { name: me.name, seat: T.players.indexOf(me), host: T.hostToken === me.token } : null,
     players: T.players.map((p, i) => ({ name: p.name, seat: i, ship: p.ship, faction: p.faction || null, host: T.hostToken === p.token, online: online(p) })),
-    settings: T.settings, started: !!T.game, game: me && T.game ? viewFor(T.players.indexOf(me)) : null
+    settings: T.settings, records: me ? RECORDS : [], started: !!T.game, game: me && T.game ? viewFor(T.players.indexOf(me)) : null
   };
 }
 

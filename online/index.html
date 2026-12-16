@@ -2616,5 +2616,10 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='olnam
 
 /* ---------- start ---------- */
 if(token)poll();else joinScreen('');
+/* Records: the server keeps one list for the whole table, so guests see the same records as the host. */
+showRecords=function(){const a=last&&last.you&&Array.isArray(last.records)?last.records:null;if(!a)return modal('<h2>Captain records.</h2><p class="mute">Join the table to see its records.</p><div class="btns"><button class="primary" data-a="close">Back</button></div>');
+ const day=t=>{try{return new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'})}catch(e){return ''}};
+ modal('<div class="eyebrow">This table · best '+50+' · shared by every captain</div><h2>Captain records.</h2>'+(a.length?'<table class="t"><thead><tr><th>CAPTAIN</th><th>FAVOR</th><th>RANK</th><th>ROUND</th><th>MODE</th><th>DATE</th></tr></thead><tbody>'+a.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+r.profit+'</td><td>#'+r.rank+(r.captains?' of '+r.captains:'')+'</td><td>'+r.round+'</td><td>'+(r.mode==='profit'?'target':'rounds')+' / '+(r.limit===0?'unlimited orders':'2 orders')+'</td><td>'+(r.when?day(r.when):'')+'</td></tr>').join('')+'</tbody></table>':'<p class="mute">Finish a run at this table to record a score.</p>')+'<div class="btns"><button class="primary" data-a="close">Back</button></div>')};
 })();
+
 </script></body></html>

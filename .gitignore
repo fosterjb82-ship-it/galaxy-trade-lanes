@@ -2,3 +2,4 @@ out/
 node_modules/
 .DS_Store
 server/saved-game.json
+server/records.json
