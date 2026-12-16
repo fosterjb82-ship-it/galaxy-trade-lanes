@@ -1,5 +1,6 @@
 /* Phone build: replaces the desktop game screen with a tabbed layout.
    Loaded after ui.js in the same script, so it reuses its helpers and game state. */
+DECKBAR=false;
 let tab='hand',shownTab=null,turnKey=null,tabScroll={};
 
 render=function(){

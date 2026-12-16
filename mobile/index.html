@@ -799,6 +799,23 @@ img.ava{flex:none;border-radius:50%;image-rendering:pixelated}
 @keyframes nudge{0%,100%{box-shadow:0 0 0 0 rgba(245,165,45,0)}50%{box-shadow:0 0 0 6px rgba(245,165,45,.55)}}
 .nudge{animation:nudge 1s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.nudge{animation:none;outline:3px solid var(--amber)}}
+/* bottom deck bar (desktop and online): deck counts, next hand, deck buttons */
+body.withbar{padding-bottom:calc(10px + 54px)}
+.deckbar{position:fixed;left:0;right:0;bottom:0;z-index:40;height:54px;background:linear-gradient(180deg,#141e38,#0a101e);border-top:2px solid var(--line2);box-shadow:0 -6px 18px rgba(0,0,0,.5)}
+.dbinner{height:100%;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px}
+.dbstats{display:flex;align-items:center;gap:18px;justify-self:start}
+.dbstats>div{display:flex;align-items:baseline;gap:6px}
+.dbstats b{font:700 24px/1 var(--disp);color:var(--ink)}
+.dbt{color:var(--amber);font-size:13px}
+.deckbar .eyebrow{font-size:12px}
+.dbstats{padding:6px 14px;border:2px solid var(--line);background:var(--panel)}
+.dbmid{justify-self:center;height:100%;display:flex;align-items:center}
+.dbhand{display:flex;align-items:baseline;gap:6px}.dbhand b{font:700 24px/1 var(--disp)}
+.dbbtns{justify-self:end;display:flex;gap:8px}
+.dbbtns button{min-height:36px;padding:4px 16px;font-size:13px}
+.deckbar .nh{position:relative;left:auto;bottom:auto;transform:none;height:100%;display:flex;align-items:center}
+.deckbar .nhtab{height:42px;border-bottom:2px solid var(--amber);box-shadow:none}
+.deckbar .nhpanel{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:6px}
 /* Phone build. Loaded after style.css and overrides it.
    Layout: compact header, a fixed strip with this turn's pool, one scrolling tab body,
    and a tab bar in thumb reach at the bottom. Single dark look by choice. */
@@ -2360,8 +2377,7 @@ function render(){
  const rail='<aside class="rail"><section class="panel plate notch"><div class="plateid">'+ava(p,64)+'<div><div class="eyebrow">'+(p.bot?'Computer captain':'Active captain')+'</div><h2>'+esc(p.name)+facIcon(p,26)+'</h2>'+turnClock()+(p.faction?'<div class="facline" style="--fc:'+FAC(p.faction).color+'">'+esc(FAC(p.faction).name)+'</div>':'')+'</div></div><div class="profit">'+icon('star',2.4)+'<b>'+p.profit+'</b><span class="eyebrow">Favor</span></div>'
   +'<div class="chips"><div class="chip"><span class="eyebrow">Deals</span><b>'+p.buys+'</b></div><div class="chip"><span class="eyebrow">Orders</span><b>'+(s.actionLimit?p.actions:'∞')+'</b></div></div></section>'
   +feedPanel()+moveTiles(p,on)
-  +'<section class="panel notch"><div class="eyebrow">Standings</div>'+standings()+'</section>'
-  +'<section class="panel notch"><div class="eyebrow">Your deck</div><div class="piles"><div><b>'+p.deck.length+'</b><span class="eyebrow">Draw</span></div><div><b>'+p.discard.length+'</b><span class="eyebrow">Discard</span></div><div><b>'+E.deckSize(p)+'</b><span class="eyebrow">Total</span></div></div><div class="links"><button data-a="deck">Deck</button><button data-a="done">Deliveries</button><button data-a="log">Log</button></div></section></aside>';
+  +'<section class="panel notch"><div class="eyebrow">Standings</div>'+standings()+'</section></aside>';
  const pool=poolStrip(p);
  const cband='<section class="band cband'+(s.boss?' boss-on':'')+'"><div class="bhead2"><h2>CONTRACT BOARD</h2>'+cdeckPile()+'<span class="eyebrow">First to pay claims it · refills at once · '+s.done.length+' delivered</span></div>'
   +'<div class="cbody">'+(s.boss?bossPanel():'')+'<div class="cwrap"><div class="cgrid" style="--n:'+(s.board.length+(threatTile()?1:0))+'">'+s.board.map(ctrCard).join('')+threatTile()+'</div></div></div></section>';
@@ -2452,7 +2468,7 @@ function viewCaptain(i){if(!s||!s.players[i])return;const p=s.players[i];
   +(mine.length?'<div class="dtiles dctiles">'+mine.map(x=>tile(x,false)).join('')+'</div>':'<p class="mute">'+esc(p.name)+' has not delivered a contract yet.</p>')
   +(lost.length?'<h3 class="dsub">Lost to buyouts · '+lost.length+'</h3><div class="dtiles dctiles">'+lost.map(x=>tile(x,true)).join('')+'</div>':'')
   +'<div class="btns"><button class="primary" data-a="close">Back</button></div>',true)}
-function viewDeck(){const p=s.players[viewer()];
+function viewDeck(seat){const p=s.players[Number.isInteger(seat)&&s.players[seat]?seat:viewer()];
  const piles=[['Draw',p.deck.length],['Hand',p.hand.length],['Played',p.played.length],['Discard',p.discard.length]];
  modal('<div class="eyebrow">'+esc(p.name)+' · your deck</div><h2>'+E.deckSize(p)+' cards.</h2>'
   +'<div class="dpiles">'+piles.map(([l,n])=>'<span><b>'+n+'</b>'+l+'</span>').join('')+'<span class="mute">Draw order stays hidden. '+(DESK?'Right-click':'Press and hold')+' a card for its full view.</span></div>'
@@ -2572,15 +2588,34 @@ function nextHandSeat(){if(!s||screen!=='game'||s.over||s.tutorial)return null;
  const seat=ME!==null?ME:(s.players.filter(p=>!p.bot).length===1?s.players.findIndex(p=>!p.bot):null);
  if(seat===null||seat<0)return null;const mine=s.current===seat&&s.phase==='action';return mine?null:seat}
 let nhKey='';
-function nextHandTab(){const seat=nextHandSeat(),p=seat!==null?s.players[seat]:null,hand=p&&p.hand&&!p.hand.includes('?')?p.hand:null;
+// desktop and online: one bar along the bottom with your deck counts (left), your next hand (centre) and the Deck,
+// Deliveries and Log buttons (right). The phone build turns it off and keeps its own deck panel and next-hand tab.
+let DECKBAR=true;
+// whose deck the bar shows: yours online or solo; the active captain's in pass-and-play
+function barSeat(){if(!s||screen!=='game')return null;if(ME!==null)return ME;const h=s.players.filter(p=>!p.bot);return h.length===1?s.players.indexOf(h[0]):s.current}
+const nhCard=k=>{const c=E.CARDS[k];return '<article class="dtile nhc '+c.cat+' notch" data-k="'+k+'"><div class="art">'+px(SP.cardURL(k),AW,AH)+gainBadge(k)+'</div><div class="pb"><div class="kind">'+(c.cat==='res'?'Resource':'Order')+' · '+(c.cost?c.kind:c.fac?c.kind:'Starter')+'</div><h3>'+c.n+'</h3><p>'+c.t+'</p></div></article>'};
+function nhInner(p,hand){return '<button type="button" class="nhtab" aria-label="Your next hand: '+hand.length+' cards. Hover or tap to see them.">'
+  +'<span class="nhlbl">Your next hand</span><span class="nhmini">'+hand.map(k=>'<img class="px" src="'+SP.cardURL(k)+'" width="44" height="26" alt="'+E.CARDS[k].n+'">').join('')+'</span><span class="nhn">'+hand.length+' cards ▴</span></button>'
+  +'<div class="nhpanel"><div class="eyebrow">'+esc(p.name)+' · your next hand · drawn when your last turn ended</div><div class="nhgrid" style="--n:'+hand.length+'">'+hand.map(nhCard).join('')+'</div></div>'}
+function nextHandTab(){if(DECKBAR)return deckBar();
+ const seat=nextHandSeat(),p=seat!==null?s.players[seat]:null,hand=p&&p.hand&&!p.hand.includes('?')?p.hand:null;
  let el=$('nexthand');const key=hand?seat+':'+hand.join(','):'';if(key===nhKey)return;nhKey=key;
  if(!hand||!hand.length){if(el)el.remove();return}
  if(!el){el=document.createElement('div');el.id='nexthand';el.className='nh';document.body.append(el);
   el.addEventListener('click',e=>{if(e.target.closest('.nhtab'))el.classList.toggle('open')})}
- const card=k=>{const c=E.CARDS[k];return '<article class="dtile nhc '+c.cat+' notch" data-k="'+k+'"><div class="art">'+px(SP.cardURL(k),AW,AH)+gainBadge(k)+'</div><div class="pb"><div class="kind">'+(c.cat==='res'?'Resource':'Order')+' · '+(c.cost?c.kind:c.fac?c.kind:'Starter')+'</div><h3>'+c.n+'</h3><p>'+c.t+'</p></div></article>'};
- el.innerHTML='<button type="button" class="nhtab" aria-label="Your next hand: '+hand.length+' cards. Hover or tap to see them.">'
-  +'<span class="nhlbl">Your next hand</span><span class="nhmini">'+hand.map(k=>'<img class="px" src="'+SP.cardURL(k)+'" width="44" height="26" alt="'+E.CARDS[k].n+'">').join('')+'</span><span class="nhn">'+hand.length+' cards ▴</span></button>'
-  +'<div class="nhpanel"><div class="eyebrow">'+esc(p.name)+' · your next hand · drawn when your last turn ended</div><div class="nhgrid" style="--n:'+hand.length+'">'+hand.map(card).join('')+'</div></div>'}
+ el.innerHTML=nhInner(p,hand)}
+function deckBar(){const seat=barSeat(),p=seat!==null?s.players[seat]:null;let el=$('deckbar');
+ if(!p){if(el)el.remove();document.body.classList.remove('withbar');nhKey='';return}
+ const ns=nextHandSeat(),hand=ns===seat&&p.hand&&p.hand.length&&!p.hand.includes('?')?p.hand:null;
+ const key=[seat,p.name,p.deck.length,p.discard.length,E.deckSize(p),p.hand.length,hand?hand.join(','):'',s.current,s.phase].join('|');
+ if(el&&key===nhKey)return;nhKey=key;
+ if(!el){el=document.createElement('div');el.id='deckbar';el.className='deckbar';document.body.append(el);document.body.classList.add('withbar');
+  el.addEventListener('click',e=>{const nh=e.target.closest('.nhtab');if(nh)nh.parentElement.classList.toggle('open')})}
+ const wasOpen=!!el.querySelector('.nh.open'),own=ME!==null||s.players.filter(q=>!q.bot).length===1;
+ const stat=(n,l)=>'<div><b>'+n+'</b><span class="eyebrow">'+l+'</span></div>';
+ el.innerHTML='<div class="dbinner"><div class="dbstats"><span class="eyebrow dbt">'+(own?'Your deck':esc(p.name)+"'s deck")+'</span>'+stat(p.deck.length,'Draw')+stat(p.discard.length,'Discard')+stat(E.deckSize(p),'Total')+'</div>'
+  +'<div class="dbmid">'+(hand?'<div class="nh inbar'+(wasOpen?' open':'')+'">'+nhInner(p,hand)+'</div>':'<div class="dbhand"><span class="eyebrow">In hand</span><b>'+p.hand.length+'</b><span class="eyebrow">card'+(p.hand.length===1?'':'s')+'</span></div>')+'</div>'
+  +'<div class="dbbtns"><button class="primary" data-a="deck" data-id="'+seat+'">Deck</button><button data-a="done">Deliveries</button><button data-a="log">Log</button></div></div>'}
 setInterval(()=>{try{nextHandTab();intelReveal()}catch(e){}},300);
 // battle music while a pirate boss blockades the lanes (works the same in every build, online included)
 setInterval(()=>{try{Music.setMode(screen==='game'&&s&&s.boss&&!s.over?'battle':'calm')}catch(e){}},400);
@@ -2612,7 +2647,7 @@ document.addEventListener('click',e=>{
  else if(a==='undovote')undoVote(b);
  else if(a==='rules')rules();
  else if(a==='records')showRecords();
- else if(a==='deck')viewDeck();
+ else if(a==='deck')viewDeck(id);
  else if(a==='enc')encyclopedia(b.dataset.sec);
  else if(a==='decks')viewDecks(Number.isInteger(id)?id:null);
  else if(a==='pickship'){collect();const i=id,k=b.dataset.ship;if(!cfg.ships.slice(0,cfg.humans).some((x,j)=>j!==i&&x===k)){cfg.ships[i]=k;renderSetup()}}
@@ -2645,6 +2680,7 @@ document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.shiftKey||
 
 /* Phone build: replaces the desktop game screen with a tabbed layout.
    Loaded after ui.js in the same script, so it reuses its helpers and game state. */
+DECKBAR=false;
 let tab='hand',shownTab=null,turnKey=null,tabScroll={};
 
 render=function(){
