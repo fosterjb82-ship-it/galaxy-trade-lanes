@@ -228,7 +228,7 @@ async function announce(url) {
   }
   console.log('\n  Link for your friends (send them this):\n    ' + url + '\n\n  It has not answered yet, so it may need another minute.'
     + '\n  If a browser says it cannot reach the page, wait a minute and try again. On Windows, run "ipconfig /flushdns" first.'
-    + '\n  A work or school network may block trycloudflare.com: try a phone on mobile data to check.'
+    + '\n  A router web filter or a work or school network may block trycloudflare.com: try a phone on mobile data to check.'
     + '\n\n  Keep this window open while you play. Press Ctrl+C to close the table.\n');
 }
 

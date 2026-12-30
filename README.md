@@ -45,7 +45,7 @@ You run a small game server on your own computer, and Cloudflare gives it a temp
 - The host can **Skip turn** for a captain who has left, **Remove** captains or **Make host** someone else in the lobby, and **End run** to return everyone to the lobby.
 - Anyone with the friends' link can join until the run starts, so share it only with your group.
 - Rebuild the online page after changing the game: `bash build-online.sh` (the server serves `online/index.html`).
-- Friends' link says "can't reach this page" (`DNS_PROBE_FINISHED_NXDOMAIN`)? The link was opened before it was ready, and the computer remembered the failure. Wait a minute, run `ipconfig /flushdns` (Windows) or restart the browser, and try again. You don't need to open the friends' link yourself: the host uses the localhost link. If it still fails, try it on a phone using mobile data. Work and school networks sometimes block `trycloudflare.com`.
+- Friends' link says "can't reach this page" (`DNS_PROBE_FINISHED_NXDOMAIN`)? The link was opened before it was ready, and the computer remembered the failure. Wait a minute, run `ipconfig /flushdns` (Windows) or restart the browser, and try again. You don't need to open the friends' link yourself: the host uses the localhost link. If it still fails, try it on a phone using mobile data. Router web filters (parental controls, "security" or ad-blocking DNS) and work or school networks sometimes block `trycloudflare.com`: allow that domain in the filter, or turn the filter off while you play.
 - Options: `PORT=9000 node server/server.js` picks another port; `NO_TUNNEL=1` skips starting cloudflared.
 
 ## Watching other captains
