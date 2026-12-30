@@ -816,6 +816,10 @@ body.withbar{padding-bottom:calc(10px + 54px)}
 .deckbar .nh{position:relative;left:auto;bottom:auto;transform:none;height:100%;display:flex;align-items:center}
 .deckbar .nhtab{height:42px;border-bottom:2px solid var(--amber);box-shadow:none}
 .deckbar .nhpanel{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:6px}
+/* the market never spills over the hand band (End turn stays clickable) */
+.bands>.band{overflow:hidden}
+.mgrid{overflow-y:auto;scrollbar-width:thin}
+.hband{position:relative;z-index:2}
 /* online table additions */
 .roster{display:inline-flex;flex-wrap:wrap;gap:4px 10px;vertical-align:middle}
 .who{position:relative;padding-left:11px;color:var(--mute)}
@@ -2256,7 +2260,7 @@ function render(){
  const hband=watching?'':'<section class="band hband'+(mode==='shop'?' slim':'')+'"><div class="hmain"><div class="bhead2"><h2>YOUR HAND</h2><span class="eyebrow">'+(hidden?'hidden':p.hand.length+' card'+(p.hand.length===1?'':'s'))+'</span>'+(mode==='shop'?(left||'<span class="hmsg">'+msg+'</span>'):'')+pool+'</div>'
   +(mode==='play'?'<div class="hwrap"><div class="hgrid" style="--n:'+p.hand.length+'">'+(hidden?backs(p.hand.length):p.hand.map((k,i)=>cardEl(k,i,false)).join(''))+'</div></div>':'')+'</div>'
   +'<div class="hside3"><button data-a="res"'+(on&&hasRes?'':' disabled')+'>Play resources</button>'+backBtn(on)+'<button class="primary endb" data-a="'+(s.over?'new':'endAsk')+'"'+(!s.over&&!on?' disabled':'')+'>'+(s.over?'New run':'End turn')+'</button>'+played(p,hidden)+'</div></section>';
- $('stage').innerHTML='<div class="desk-shell" data-mode="'+mode+'">'+rail+'<div class="bands">'+cband+mband+(watching?watchBand(p):hband)+'</div></div>';
+ $('stage').innerHTML='<div class="desk-shell" data-mode="'+mode+'">'+rail+'<div class="bands">'+cband+mband+(watching?watchBand(p):hband)+'</div></div>';fitMarket();
  {const fl2=$('feedlog');if(fl2&&feedTop)fl2.scrollTop=feedTop}
  animAfter(snap);
 }
@@ -2456,6 +2460,10 @@ setInterval(()=>{try{tickClocks();nudgeCheck()}catch(e){}},1000);
 function nextHandSeat(){if(!s||screen!=='game'||s.over||s.tutorial)return null;
  const seat=ME!==null?ME:(s.players.filter(p=>!p.bot).length===1?s.players.findIndex(p=>!p.bot):null);
  if(seat===null||seat<0)return null;const mine=s.current===seat&&s.phase==='action';return mine?null:seat}
+// a short window cannot fit the two-row market: switch it to the compact one-row cards instead of letting it spill over the hand
+function fitMarket(){const band=document.querySelector('.mband'),g=band&&band.querySelector('.mgrid');if(!g||band.classList.contains('mini'))return;
+ const fit=()=>{if(g.scrollHeight>g.clientHeight+2){band.classList.add('mini','fitmini')}};fit();setTimeout(fit,400)}
+addEventListener('resize',()=>{const band=document.querySelector('.mband.fitmini');if(band)band.classList.remove('mini','fitmini');fitMarket()});
 let nhKey='';
 // desktop and online: one bar along the bottom with your deck counts (left), your next hand (centre) and the Deck,
 // Deliveries and Log buttons (right). The phone build turns it off and keeps its own deck panel and next-hand tab.

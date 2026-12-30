@@ -811,3 +811,7 @@ body.withbar{padding-bottom:calc(10px + 54px)}
 .deckbar .nh{position:relative;left:auto;bottom:auto;transform:none;height:100%;display:flex;align-items:center}
 .deckbar .nhtab{height:42px;border-bottom:2px solid var(--amber);box-shadow:none}
 .deckbar .nhpanel{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:6px}
+/* the market never spills over the hand band (End turn stays clickable) */
+.bands>.band{overflow:hidden}
+.mgrid{overflow-y:auto;scrollbar-width:thin}
+.hband{position:relative;z-index:2}
