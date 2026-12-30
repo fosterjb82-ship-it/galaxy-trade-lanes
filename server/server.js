@@ -7,7 +7,7 @@
    Start:  node server/server.js            (or double-click start-online.command / start-online.bat)
    Options: PORT=8787  NO_TUNNEL=1 (skip starting cloudflared) */
 'use strict';
-const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
+const http = require('http'), https = require('https'), dns = require('dns'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
 const E = require('../engine.js');
 
 const PORT = Number(process.env.PORT) || 8787;
@@ -197,6 +197,41 @@ function send(res, code, obj) { if (res.writableEnded) return; res.writeHead(cod
 function readBody(req) {
   return new Promise(resolve => { let d = ''; req.on('data', c => { d += c; if (d.length > 20000) req.destroy(); }); req.on('end', () => { try { resolve(JSON.parse(d || '{}')); } catch (e) { resolve({}); } }); });
 }
+/* A new trycloudflare address takes a while (often 10-60 s) to start working. A browser that looks it up too early
+   gets "can't reach this page", and Windows then remembers that answer for a while. So the friends' link is only
+   shown once it answers. The check asks public DNS servers directly, so it does not leave a "not found" answer
+   in this computer's own DNS cache. */
+function linkWorks(url) {
+  return new Promise(done => {
+    const host = new URL(url).hostname, r = new dns.Resolver(); r.setServers(['1.1.1.1', '8.8.8.8']);
+    const ping = lookup => {
+      const req = https.get(url + '/api/ping', { timeout: 8000, ...(lookup ? { lookup } : {}) }, res => { res.resume(); done(res.statusCode < 500); });
+      req.on('timeout', () => { req.destroy(); done(false); }); req.on('error', () => done(false));
+    };
+    r.resolve4(host, (err, ips) => {
+      // public DNS servers blocked (some work networks): fall back to this computer's own lookup
+      if (err && !['ENOTFOUND', 'ENODATA', 'NOTFOUND', 'NODATA'].includes(err.code)) return ping(null);
+      if (err || !ips || !ips.length) return done(false);
+      ping((h, o, cb) => o && o.all ? cb(null, [{ address: ips[0], family: 4 }]) : cb(null, ips[0], 4));
+    });
+  });
+}
+async function announce(url) {
+  console.log('  Starting the link for your friends. This can take up to a minute...');
+  const start = Date.now();
+  while (Date.now() - start < 120000) {
+    if (await linkWorks(url)) {
+      console.log('\n  Link for your friends (send them this):\n    ' + url + '\n\n  Keep this window open while you play. Press Ctrl+C to close the table.\n');
+      return;
+    }
+    await new Promise(r => setTimeout(r, 3000));
+  }
+  console.log('\n  Link for your friends (send them this):\n    ' + url + '\n\n  It has not answered yet, so it may need another minute.'
+    + '\n  If a browser says it cannot reach the page, wait a minute and try again. On Windows, run "ipconfig /flushdns" first.'
+    + '\n  A work or school network may block trycloudflare.com: try a phone on mobile data to check.'
+    + '\n\n  Keep this window open while you play. Press Ctrl+C to close the table.\n');
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), tok = url.searchParams.get('t') || '';
   try {
@@ -207,6 +242,7 @@ const server = http.createServer(async (req, res) => {
       });
       return;
     }
+    if (req.method === 'GET' && url.pathname === '/api/ping') return send(res, 200, { ok: true });
     if (req.method === 'GET' && url.pathname === '/api/wait') {
       if (player(tok)) { const was = online(player(tok)); seen[tok] = Date.now(); if (!was) changed(); }
       const v = Number(url.searchParams.get('v')) || 0;
@@ -241,7 +277,7 @@ server.listen(PORT, () => {
   if (!cf) return noTunnel();
   cf.on('error', noTunnel);
   let shown = false;
-  const scan = d => { const m = String(d).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/); if (m && !shown) { shown = true; console.log('  Link for your friends (send them this):\n    ' + m[0] + '\n\n  Keep this window open while you play. Press Ctrl+C to close the table.\n'); } };
+  const scan = d => { const m = String(d).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/); if (m && !shown) { shown = true; announce(m[0]); } };
   cf.stdout.on('data', scan); cf.stderr.on('data', scan);
   const stop = () => { try { cf.kill(); } catch (e) {} process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);

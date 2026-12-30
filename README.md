@@ -34,7 +34,7 @@ You run a small game server on your own computer, and Cloudflare gives it a temp
 1. Double-click `start-online.command` (Mac) or `start-online.bat` (Windows), or run `node server/server.js`.
 2. The window prints two links:
    - **Your link** (`http://localhost:8787/?host=…`): open it yourself; you become the host.
-   - **Link for your friends** (`https://….trycloudflare.com`): send it to them.
+   - **Link for your friends** (`https://….trycloudflare.com`): send it to them. A new link takes up to a minute to start working, so the window first says "Starting the link for your friends" and prints the link once it answers.
 3. Everyone types a name and lands in the lobby. The host picks the rules and clicks **Launch run**.
 4. Keep the window open while you play. Ctrl+C (or closing the window) ends the table.
 
@@ -45,6 +45,7 @@ You run a small game server on your own computer, and Cloudflare gives it a temp
 - The host can **Skip turn** for a captain who has left, **Remove** captains or **Make host** someone else in the lobby, and **End run** to return everyone to the lobby.
 - Anyone with the friends' link can join until the run starts, so share it only with your group.
 - Rebuild the online page after changing the game: `bash build-online.sh` (the server serves `online/index.html`).
+- Friends' link says "can't reach this page" (`DNS_PROBE_FINISHED_NXDOMAIN`)? The link was opened before it was ready, and the computer remembered the failure. Wait a minute, run `ipconfig /flushdns` (Windows) or restart the browser, and try again. You don't need to open the friends' link yourself: the host uses the localhost link. If it still fails, try it on a phone using mobile data. Work and school networks sometimes block `trycloudflare.com`.
 - Options: `PORT=9000 node server/server.js` picks another port; `NO_TUNNEL=1` skips starting cloudflared.
 
 ## Watching other captains
