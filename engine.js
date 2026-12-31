@@ -155,7 +155,19 @@ function score(p,k,v){if(!v)return;p.score=p.score||{};p.score[k]=(p.score[k]||0
 function ev(s,o){s.evn=(s.evn||0)+1;o.n=s.evn;o.who=s.current;o.r=s.round;(s.events=s.events||[]).push(o);if(s.events.length>80)s.events.shift()}
 function draw(s,p,n){for(let i=0;i<n;i++){if(!p.deck.length)p.deck=shuffle(s,p.discard.splice(0));if(!p.deck.length)break;p.hand.push(p.deck.pop())}}
 function isStarter(c){return !c.req.tech&&!c.req.combat&&!c.req.cr&&(c.req.fuel||0)<=2&&(c.req.ore||0)<=2}
-function nextContract(s){
+/* Tier board (setup option): three contract decks by favor (I: up to 13, II: 14-25, III: 26+), each board slot
+   always refilled from its own tier's deck. 3 contracts: I/II/III; 4: I/II/II/III; 5: I/II/II/II/III. */
+const tierOf=c=>c.profit<=13?1:c.profit<=25?2:3;
+const tierSlots=n=>n===3?[1,2,3]:n===5?[1,2,2,2,3]:[1,2,2,3];
+function nextTier(s,idx){
+ s.cdisc.splice(0).forEach(c=>s.tdisc[tierOf(c)].push(c));
+ const t=tierSlots(s.boardSize)[idx]||2;
+ if(!s.tdeck[t].length)s.tdeck[t]=shuffle(s,s.tdisc[t].splice(0));
+ if(!s.tdeck[t].length)return null;
+ const shown=s.board.filter(Boolean);let i=s.tdeck[t].findIndex(c=>!shown.some(x=>x.name===c.name));if(i<0)i=s.tdeck[t].length-1;
+ return s.tdeck[t].splice(i,1)[0];
+}
+function nextContract(s,idx){if(s.contractMode==='tiers')return nextTier(s,idx);
  const shown=s.board.filter(Boolean);
  const needEasy=!shown.some(isStarter);
  const cap=s.round<=4?13:s.round<=8?20:Infinity;
@@ -184,9 +196,12 @@ function create(o={}){
  // with factions on, each captain picks one on their first turn, in turn order (see chooseFaction)
  s.players.forEach(p=>{p.faction=null;p.deck=shuffle(s,['scrip','scrip','scrip','scrip','drum','drum','drum','sample','sample','rig']);draw(s,p,5)});
  s.cdeck=shuffle(s,TEMPLATES.flatMap(t=>Array.from({length:t.copies||3},()=>t)).map((t,i)=>{const c={...t,req:{...t.req},id:i};delete c.copies;return c}));
- const e=s.cdeck.findIndex(c=>c.name==='Seed Stock');
+ s.contractMode=o.contractMode==='tiers'?'tiers':'classic';
+ if(s.contractMode==='tiers'){s.tdeck={1:[],2:[],3:[]};s.tdisc={1:[],2:[],3:[]};s.cdeck.splice(0).forEach(c=>s.tdeck[tierOf(c)].push(c));
+  while(s.board.length<s.boardSize)s.board.push(nextTier(s,s.board.length));}
+ else{const e=s.cdeck.findIndex(c=>c.name==='Seed Stock');
  s.board.push(s.cdeck.splice(e,1)[0]);
- while(s.board.length<s.boardSize)s.board.push(nextContract(s));
+ while(s.board.length<s.boardSize)s.board.push(nextContract(s));}
  assignShips(s.players);
  s.marketMode=o.market==='full'?'full':'standard';
  s.offer=o.offer||(s.marketMode==='full'?MARKET.slice():CORE.concat(pickSpecialists(s)));
@@ -247,7 +262,7 @@ function complete(s,id){
  Object.entries(c.req).forEach(([r,n])=>p.pool[r]-=n);
  p.pool.cargo-=need(c);p.profit+=c.profit;p.completed++;score(p,'contracts',c.profit);
  s.done.push({...c,req:{...c.req},captain:p.name,player:s.current,round:s.round});
- const idx=s.board.indexOf(c);s.cdisc.push(c);s.board[idx]=null;s.board[idx]=nextContract(s);
+ const idx=s.board.indexOf(c);s.cdisc.push(c);s.board[idx]=null;s.board[idx]=nextContract(s,idx);
  log(s,p.name+' delivered '+c.name+' for +'+c.profit+'.');ev(s,{t:'deliver',name:c.name,profit:c.profit,id:c.id});
  checkTarget(s);return true;
 }
@@ -341,7 +356,7 @@ function slowPlay(s){if(!s.slowPenalty||s.slowDone)return;s.slowDone=true;
  hs.filter(x=>x.avg===top).forEach(x=>{const o=hs.filter(y=>y!==x).map(y=>y.avg).sort((a,b)=>a-b),m=o.length%2?o[(o.length-1)/2]:(o[o.length/2-1]+o[o.length/2])/2;
   if(x.avg<SLOW_MIN||x.avg<SLOW_RATIO*m)return;const amt=Math.min(SLOW_PENALTY,x.p.profit);x.p.profit-=amt;score(x.p,'slow',-amt);
   log(s,x.p.name+' took the longest turns (average '+Math.round(x.avg/1000)+' s against a table median of '+Math.round(m/1000)+' s): slow-play penalty −'+amt+' favor.');ev(s,{t:'slow',v:x.i,amt})})}
-function migrate(s){if(!PATROL_VALUES.includes(s.patrolReward))s.patrolReward=PATROL_DEFAULT;s.players.forEach(p=>{if(typeof p.turnStart==='number')p.turnStart=clock.now()});if(!s.offer){s.offer=MARKET.slice();s.marketMode='full'}if(s.players.some(p=>!p.ship))assignShips(s.players);(s.bossDone||[]).forEach(r=>{if(!r.seen)r.seen=s.players.map((t,i)=>i)});if(!s.bossOrder)s.bossOrder=BOSS_KEYS.slice();if(s.threats&&s.nextBoss===undefined)s.nextBoss=s.boss?null:Math.max(s.round+1,BOSS_EVERY);if(s.boss&&!s.boss.key){s.boss.key='dread';s.boss.merc=MERC;s.boss.raid=RAID;s.boss.bounty=1;s.boss.regen=0}if(s.threats===undefined){s.threats=false;s.bossNo=0;s.boss=null;s.bossDone=[]}MARKET.forEach(k=>{if(!(k in s.market))s.market[k]=Math.max(10,4+2*s.players.length)});s.players.forEach(p=>{p.scrappedCards=p.scrappedCards||[]});return s}
+function migrate(s){if(!s.contractMode)s.contractMode='classic';if(!PATROL_VALUES.includes(s.patrolReward))s.patrolReward=PATROL_DEFAULT;s.players.forEach(p=>{if(typeof p.turnStart==='number')p.turnStart=clock.now()});if(!s.offer){s.offer=MARKET.slice();s.marketMode='full'}if(s.players.some(p=>!p.ship))assignShips(s.players);(s.bossDone||[]).forEach(r=>{if(!r.seen)r.seen=s.players.map((t,i)=>i)});if(!s.bossOrder)s.bossOrder=BOSS_KEYS.slice();if(s.threats&&s.nextBoss===undefined)s.nextBoss=s.boss?null:Math.max(s.round+1,BOSS_EVERY);if(s.boss&&!s.boss.key){s.boss.key='dread';s.boss.merc=MERC;s.boss.raid=RAID;s.boss.bounty=1;s.boss.regen=0}if(s.threats===undefined){s.threats=false;s.bossNo=0;s.boss=null;s.bossDone=[]}MARKET.forEach(k=>{if(!(k in s.market))s.market[k]=Math.max(10,4+2*s.players.length)});s.players.forEach(p=>{p.scrappedCards=p.scrappedCards||[]});return s}
 const W={deal:7,house:8,quarter:6,pack:5,borer:4,barge:3.5,vault:4,gunship:3.5,probe:4,deck:4.5,broker:2,wing:4,buyout:2.5,charter:6,salvage:3.5,weapons:3.5,reactor:5.5,hidden:5.5,quantum:7,drill:6.5};
 const bestBuyout=s=>buyoutTargets(s).sort((a,b)=>b.profit-a.profit)[0];
 function buyoutWorth(s){const t=bestBuyout(s);if(!t)return false;const board=s.board.filter(c=>canComplete(s,c)).map(c=>c.profit);return !board.length||t.profit>Math.max(...board)}
@@ -389,6 +404,6 @@ function botTurn(s){if(s.over||!me(s).bot)return false;for(const _ of botSteps(s
 const commit=f=>function(s,...a){const r=f(s,...a);if(r)clearUndo(s);return r};
 return {canUndo,requestUndo,voteUndo,cancelUndo,undoLabel,undoVoters,
  begin:commit(begin),buy:commit(buy),complete:commit(complete),patrol:commit(patrol),cashIn:commit(cashIn),scrap:commit(scrap),attack:commit(attack),mercs:commit(mercs),
- patrolValue,PATROL_DEFAULT,PATROL_VALUES,buyoutTargets,canAfford,intelFor,clock,avgTurn,SLOW_PENALTY,SLOW_RATIO,SLOW_MIN,SLOW_TURNS,LEADER_ROUND,needsFaction,factionsLeft,chooseFaction:commit(chooseFaction),FACTIONS,FACTION_IDS,RES,RLABEL,CARDS,MARKET,CORE,SPECIALISTS,offered,TEMPLATES,create,me,live,canPlay,play,playResources,playAll,canComplete,CASH,end,botTurn,botSteps,deckSize,need,migrate,delayLeft,SHIPS,SHIP_IDS,assignShips,MAX_DELAY,mercCost,BOSSES,BOSS_KEYS,bossClock,BOSS_EVERY,PATROL_DELAY,unseen,confirmBoss,nextThreat,MERC,RAID,FINAL_BLOW,BOSS_ROUNDS};
+ tierOf,tierSlots,contractsLeft:s=>s.contractMode==='tiers'?[1,2,3].map(t=>s.tdeck[t].length):[s.cdeck.length],patrolValue,PATROL_DEFAULT,PATROL_VALUES,buyoutTargets,canAfford,intelFor,clock,avgTurn,SLOW_PENALTY,SLOW_RATIO,SLOW_MIN,SLOW_TURNS,LEADER_ROUND,needsFaction,factionsLeft,chooseFaction:commit(chooseFaction),FACTIONS,FACTION_IDS,RES,RLABEL,CARDS,MARKET,CORE,SPECIALISTS,offered,TEMPLATES,create,me,live,canPlay,play,playResources,playAll,canComplete,CASH,end,botTurn,botSteps,deckSize,need,migrate,delayLeft,SHIPS,SHIP_IDS,assignShips,MAX_DELAY,mercCost,BOSSES,BOSS_KEYS,bossClock,BOSS_EVERY,PATROL_DELAY,unseen,confirmBoss,nextThreat,MERC,RAID,FINAL_BLOW,BOSS_ROUNDS};
 })();
 if(typeof module!=='undefined')module.exports=Engine;

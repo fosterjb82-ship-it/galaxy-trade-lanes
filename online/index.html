@@ -820,6 +820,11 @@ body.withbar{padding-bottom:calc(10px + 54px)}
 .bands>.band{overflow:hidden}
 .mgrid{overflow-y:auto;scrollbar-width:thin}
 .hband{position:relative;z-index:2}
+/* tier board */
+.badge.ctier{position:absolute;left:8px;top:8px;min-width:36px;padding:2px 10px;text-align:center;font:700 22px/1.1 var(--disp);letter-spacing:.06em;background:#05080fe6;border:2px solid currentColor}
+.ctier.t1{color:#7fd08a}.ctier.t2{color:#5aa6f0}.ctier.t3{color:#f0a63c}
+.ctiers{display:inline-flex;gap:8px;align-items:center;font:600 12px var(--mono);color:var(--mute)}
+.ctiers .ctier{font:700 12px var(--disp);padding:0 5px;border:1px solid currentColor;margin-right:3px}
 /* online table additions */
 .roster{display:inline-flex;flex-wrap:wrap;gap:4px 10px;vertical-align:middle}
 .who{position:relative;padding-left:11px;color:var(--mute)}
@@ -998,7 +1003,19 @@ function score(p,k,v){if(!v)return;p.score=p.score||{};p.score[k]=(p.score[k]||0
 function ev(s,o){s.evn=(s.evn||0)+1;o.n=s.evn;o.who=s.current;o.r=s.round;(s.events=s.events||[]).push(o);if(s.events.length>80)s.events.shift()}
 function draw(s,p,n){for(let i=0;i<n;i++){if(!p.deck.length)p.deck=shuffle(s,p.discard.splice(0));if(!p.deck.length)break;p.hand.push(p.deck.pop())}}
 function isStarter(c){return !c.req.tech&&!c.req.combat&&!c.req.cr&&(c.req.fuel||0)<=2&&(c.req.ore||0)<=2}
-function nextContract(s){
+/* Tier board (setup option): three contract decks by favor (I: up to 13, II: 14-25, III: 26+), each board slot
+   always refilled from its own tier's deck. 3 contracts: I/II/III; 4: I/II/II/III; 5: I/II/II/II/III. */
+const tierOf=c=>c.profit<=13?1:c.profit<=25?2:3;
+const tierSlots=n=>n===3?[1,2,3]:n===5?[1,2,2,2,3]:[1,2,2,3];
+function nextTier(s,idx){
+ s.cdisc.splice(0).forEach(c=>s.tdisc[tierOf(c)].push(c));
+ const t=tierSlots(s.boardSize)[idx]||2;
+ if(!s.tdeck[t].length)s.tdeck[t]=shuffle(s,s.tdisc[t].splice(0));
+ if(!s.tdeck[t].length)return null;
+ const shown=s.board.filter(Boolean);let i=s.tdeck[t].findIndex(c=>!shown.some(x=>x.name===c.name));if(i<0)i=s.tdeck[t].length-1;
+ return s.tdeck[t].splice(i,1)[0];
+}
+function nextContract(s,idx){if(s.contractMode==='tiers')return nextTier(s,idx);
  const shown=s.board.filter(Boolean);
  const needEasy=!shown.some(isStarter);
  const cap=s.round<=4?13:s.round<=8?20:Infinity;
@@ -1027,9 +1044,12 @@ function create(o={}){
  // with factions on, each captain picks one on their first turn, in turn order (see chooseFaction)
  s.players.forEach(p=>{p.faction=null;p.deck=shuffle(s,['scrip','scrip','scrip','scrip','drum','drum','drum','sample','sample','rig']);draw(s,p,5)});
  s.cdeck=shuffle(s,TEMPLATES.flatMap(t=>Array.from({length:t.copies||3},()=>t)).map((t,i)=>{const c={...t,req:{...t.req},id:i};delete c.copies;return c}));
- const e=s.cdeck.findIndex(c=>c.name==='Seed Stock');
+ s.contractMode=o.contractMode==='tiers'?'tiers':'classic';
+ if(s.contractMode==='tiers'){s.tdeck={1:[],2:[],3:[]};s.tdisc={1:[],2:[],3:[]};s.cdeck.splice(0).forEach(c=>s.tdeck[tierOf(c)].push(c));
+  while(s.board.length<s.boardSize)s.board.push(nextTier(s,s.board.length));}
+ else{const e=s.cdeck.findIndex(c=>c.name==='Seed Stock');
  s.board.push(s.cdeck.splice(e,1)[0]);
- while(s.board.length<s.boardSize)s.board.push(nextContract(s));
+ while(s.board.length<s.boardSize)s.board.push(nextContract(s));}
  assignShips(s.players);
  s.marketMode=o.market==='full'?'full':'standard';
  s.offer=o.offer||(s.marketMode==='full'?MARKET.slice():CORE.concat(pickSpecialists(s)));
@@ -1090,7 +1110,7 @@ function complete(s,id){
  Object.entries(c.req).forEach(([r,n])=>p.pool[r]-=n);
  p.pool.cargo-=need(c);p.profit+=c.profit;p.completed++;score(p,'contracts',c.profit);
  s.done.push({...c,req:{...c.req},captain:p.name,player:s.current,round:s.round});
- const idx=s.board.indexOf(c);s.cdisc.push(c);s.board[idx]=null;s.board[idx]=nextContract(s);
+ const idx=s.board.indexOf(c);s.cdisc.push(c);s.board[idx]=null;s.board[idx]=nextContract(s,idx);
  log(s,p.name+' delivered '+c.name+' for +'+c.profit+'.');ev(s,{t:'deliver',name:c.name,profit:c.profit,id:c.id});
  checkTarget(s);return true;
 }
@@ -1184,7 +1204,7 @@ function slowPlay(s){if(!s.slowPenalty||s.slowDone)return;s.slowDone=true;
  hs.filter(x=>x.avg===top).forEach(x=>{const o=hs.filter(y=>y!==x).map(y=>y.avg).sort((a,b)=>a-b),m=o.length%2?o[(o.length-1)/2]:(o[o.length/2-1]+o[o.length/2])/2;
   if(x.avg<SLOW_MIN||x.avg<SLOW_RATIO*m)return;const amt=Math.min(SLOW_PENALTY,x.p.profit);x.p.profit-=amt;score(x.p,'slow',-amt);
   log(s,x.p.name+' took the longest turns (average '+Math.round(x.avg/1000)+' s against a table median of '+Math.round(m/1000)+' s): slow-play penalty −'+amt+' favor.');ev(s,{t:'slow',v:x.i,amt})})}
-function migrate(s){if(!PATROL_VALUES.includes(s.patrolReward))s.patrolReward=PATROL_DEFAULT;s.players.forEach(p=>{if(typeof p.turnStart==='number')p.turnStart=clock.now()});if(!s.offer){s.offer=MARKET.slice();s.marketMode='full'}if(s.players.some(p=>!p.ship))assignShips(s.players);(s.bossDone||[]).forEach(r=>{if(!r.seen)r.seen=s.players.map((t,i)=>i)});if(!s.bossOrder)s.bossOrder=BOSS_KEYS.slice();if(s.threats&&s.nextBoss===undefined)s.nextBoss=s.boss?null:Math.max(s.round+1,BOSS_EVERY);if(s.boss&&!s.boss.key){s.boss.key='dread';s.boss.merc=MERC;s.boss.raid=RAID;s.boss.bounty=1;s.boss.regen=0}if(s.threats===undefined){s.threats=false;s.bossNo=0;s.boss=null;s.bossDone=[]}MARKET.forEach(k=>{if(!(k in s.market))s.market[k]=Math.max(10,4+2*s.players.length)});s.players.forEach(p=>{p.scrappedCards=p.scrappedCards||[]});return s}
+function migrate(s){if(!s.contractMode)s.contractMode='classic';if(!PATROL_VALUES.includes(s.patrolReward))s.patrolReward=PATROL_DEFAULT;s.players.forEach(p=>{if(typeof p.turnStart==='number')p.turnStart=clock.now()});if(!s.offer){s.offer=MARKET.slice();s.marketMode='full'}if(s.players.some(p=>!p.ship))assignShips(s.players);(s.bossDone||[]).forEach(r=>{if(!r.seen)r.seen=s.players.map((t,i)=>i)});if(!s.bossOrder)s.bossOrder=BOSS_KEYS.slice();if(s.threats&&s.nextBoss===undefined)s.nextBoss=s.boss?null:Math.max(s.round+1,BOSS_EVERY);if(s.boss&&!s.boss.key){s.boss.key='dread';s.boss.merc=MERC;s.boss.raid=RAID;s.boss.bounty=1;s.boss.regen=0}if(s.threats===undefined){s.threats=false;s.bossNo=0;s.boss=null;s.bossDone=[]}MARKET.forEach(k=>{if(!(k in s.market))s.market[k]=Math.max(10,4+2*s.players.length)});s.players.forEach(p=>{p.scrappedCards=p.scrappedCards||[]});return s}
 const W={deal:7,house:8,quarter:6,pack:5,borer:4,barge:3.5,vault:4,gunship:3.5,probe:4,deck:4.5,broker:2,wing:4,buyout:2.5,charter:6,salvage:3.5,weapons:3.5,reactor:5.5,hidden:5.5,quantum:7,drill:6.5};
 const bestBuyout=s=>buyoutTargets(s).sort((a,b)=>b.profit-a.profit)[0];
 function buyoutWorth(s){const t=bestBuyout(s);if(!t)return false;const board=s.board.filter(c=>canComplete(s,c)).map(c=>c.profit);return !board.length||t.profit>Math.max(...board)}
@@ -1232,7 +1252,7 @@ function botTurn(s){if(s.over||!me(s).bot)return false;for(const _ of botSteps(s
 const commit=f=>function(s,...a){const r=f(s,...a);if(r)clearUndo(s);return r};
 return {canUndo,requestUndo,voteUndo,cancelUndo,undoLabel,undoVoters,
  begin:commit(begin),buy:commit(buy),complete:commit(complete),patrol:commit(patrol),cashIn:commit(cashIn),scrap:commit(scrap),attack:commit(attack),mercs:commit(mercs),
- patrolValue,PATROL_DEFAULT,PATROL_VALUES,buyoutTargets,canAfford,intelFor,clock,avgTurn,SLOW_PENALTY,SLOW_RATIO,SLOW_MIN,SLOW_TURNS,LEADER_ROUND,needsFaction,factionsLeft,chooseFaction:commit(chooseFaction),FACTIONS,FACTION_IDS,RES,RLABEL,CARDS,MARKET,CORE,SPECIALISTS,offered,TEMPLATES,create,me,live,canPlay,play,playResources,playAll,canComplete,CASH,end,botTurn,botSteps,deckSize,need,migrate,delayLeft,SHIPS,SHIP_IDS,assignShips,MAX_DELAY,mercCost,BOSSES,BOSS_KEYS,bossClock,BOSS_EVERY,PATROL_DELAY,unseen,confirmBoss,nextThreat,MERC,RAID,FINAL_BLOW,BOSS_ROUNDS};
+ tierOf,tierSlots,contractsLeft:s=>s.contractMode==='tiers'?[1,2,3].map(t=>s.tdeck[t].length):[s.cdeck.length],patrolValue,PATROL_DEFAULT,PATROL_VALUES,buyoutTargets,canAfford,intelFor,clock,avgTurn,SLOW_PENALTY,SLOW_RATIO,SLOW_MIN,SLOW_TURNS,LEADER_ROUND,needsFaction,factionsLeft,chooseFaction:commit(chooseFaction),FACTIONS,FACTION_IDS,RES,RLABEL,CARDS,MARKET,CORE,SPECIALISTS,offered,TEMPLATES,create,me,live,canPlay,play,playResources,playAll,canComplete,CASH,end,botTurn,botSteps,deckSize,need,migrate,delayLeft,SHIPS,SHIP_IDS,assignShips,MAX_DELAY,mercCost,BOSSES,BOSS_KEYS,bossClock,BOSS_EVERY,PATROL_DELAY,unseen,confirmBoss,nextThreat,MERC,RAID,FINAL_BLOW,BOSS_ROUNDS};
 })();
 if(typeof module!=='undefined')module.exports=Engine;
 const Sprites=(function(){
@@ -1856,7 +1876,7 @@ let s=null,screen='setup',scrollPos=0,handX=0;
 let ME=null;
 const myTurn=()=>!!s&&s.phase==='action'&&!s.over&&(ME===null?!s.players[s.current].bot&&!(typeof playingBack==='function'&&playingBack()):s.current===ME);
 const viewer=()=>ME===null?s.current:ME;
-const cfg={patrolReward:5,slowPenalty:0,factions:0,order:'listed',humans:1,bots:2,threats:1,market:'standard',cpuSpeed:'normal',winMode:'rounds',rounds:16,actionLimit:2,target:80,boardSize:4,ships:['hauler','courier','corvette','explorer','miner','clipper'],names:['Captain 1','Captain 2','Captain 3','Captain 4','Captain 5','Captain 6']};
+const cfg={contractMode:'classic',patrolReward:5,slowPenalty:0,factions:0,order:'listed',humans:1,bots:2,threats:1,market:'standard',cpuSpeed:'normal',winMode:'rounds',rounds:16,actionLimit:2,target:80,boardSize:4,ships:['hauler','courier','corvette','explorer','miner','clipper'],names:['Captain 1','Captain 2','Captain 3','Captain 4','Captain 5','Captain 6']};
 const BOTS=['Nova Syndicate','Orion Freight','Vesta Lines','Kestrel Haulage','Pallas Combine'];
 const MUS='gtl-online-music-v1';
 const SCALE=1.5,AW=Math.round(88*SCALE),AH=Math.round(52*SCALE);
@@ -1889,6 +1909,7 @@ function renderSetup(){
  +field('winMode','Victory',[['rounds','Highest favor after set rounds'],['profit','Race to a favor target']])
  +(cfg.winMode==='rounds'?field('rounds','Run length',[[10,'10 rounds'],[12,'12 rounds'],[16,'16 rounds (recommended)'],[20,'20 rounds']]):field('target','Favor target',[[50,'50 favor'],[80,'80 favor'],[120,'120 favor']]))
  +field('boardSize','Contract board',[[3,'3 contracts'],[4,'4 contracts'],[5,'5 contracts']])
+ +field('contractMode','Contract board',[['classic','Classic: one easy contract always, bigger ones unlock by round'],['tiers','Tiers: separate easy, medium and big decks (1 / 2 / 1 on 4 contracts)']])
  +field('patrolReward','Pirate patrol reward',[[5,'+5 favor (standard)'],[4,'+4 favor'],[3,'+3 favor'],[2,'+2 favor'],[1,'+1 favor']])
  +field('slowPenalty','Slow-play penalty',[[0,'Off'],[1,'On: −5 favor for the slowest captain if well over the table']])
  +field('factions','Factions',[[0,'Off'],[1,'On: pick a faction on your first turn']])
@@ -1998,7 +2019,7 @@ function threatTile(){const n=E.nextThreat(s);if(!n||s.over||s.boss)return '';co
   +'<div class="tpips" aria-hidden="true">'+Array.from({length:Math.max(k,E.BOSS_EVERY)},(_,i)=>'<i'+(i<k?' class="on"':'')+'></i>').join('')+'</div>'
   +'<p class="tnote">'+icon('combat',1.6)+(dl?'Pirate patrol pushes it back 1 round · '+dl+' more possible':'Patrols cannot delay it any further')+'</p></div></article>'}
 function ctrCard(c){const p=E.me(s),ready=myTurn()&&E.canComplete(s,c),nd=E.need(c);
- return '<article class="pc ctr notch'+(ready?' ready':'')+'" data-cid="'+c.id+'"><div class="art">'+px(SP.sceneURL(c.dest,c.id),AW,AH)+'<span class="badge profit">'+icon('star',1.6)+'+'+c.profit+'</span>'+(ready?'<div class="go">READY TO DELIVER</div>':'')+(s.boss?'<div class="go blk">BLOCKADED</div>':'')+'</div>'
+ return '<article class="pc ctr notch'+(ready?' ready':'')+'" data-cid="'+c.id+'"><div class="art">'+px(SP.sceneURL(c.dest,c.id),AW,AH)+'<span class="badge profit">'+icon('star',1.6)+'+'+c.profit+'</span>'+(s.contractMode==='tiers'?'<span class="badge ctier t'+E.tierOf(c)+'" title="Tier '+['I','II','III'][E.tierOf(c)-1]+' contract">'+['I','II','III'][E.tierOf(c)-1]+'</span>':'')+(ready?'<div class="go">READY TO DELIVER</div>':'')+(s.boss?'<div class="go blk">BLOCKADED</div>':'')+'</div>'
  +'<div class="pb"><h3>'+esc(c.name)+'</h3><div class="dest">To '+esc(c.dest)+' · '+(c.req.combat?'Armed':'Freight')+'</div>'
  +'<div class="reqs">'+Object.entries(c.req).map(([r,n])=>tok(r,n,p.pool[r]>=n)).join('')+(nd?tok('cargo',nd,p.pool.cargo>=nd):'')+'</div>'
  +'<button class="'+(ready?'primary':'')+'" data-a="complete" data-id="'+c.id+'"'+(ready?'':' disabled')+'>'+(s.boss?'Blockaded':'Deliver')+'</button></div></article>'}
@@ -2089,7 +2110,9 @@ function factionDialog(){const p=E.me(s),left=new Set(E.factionsLeft(s)),pos=s.p
     +'<div class="focard"><img class="px" src="'+SP.cardURL(f.card)+'" alt=""><div><span class="eyebrow">Signature card · now</span><b>'+esc(sig.n)+'</b><span>'+(sig.cat==='res'?'Resource, free to play':'Order')+'. '+esc(sig.t)+'</span></div></div>'
     +'<div class="focard"><img class="px" src="'+SP.cardURL(f.leader)+'" alt=""><div><span class="eyebrow">Leader · round '+E.LEADER_ROUND+'</span><b>'+esc(ld.n)+'</b><span>Order. '+esc(ld.t)+'</span></div></div>'
     +(taken?'<div class="fotaken">Taken by '+esc(o?o.name:'another captain')+'</div>':'<button class="primary" data-a="choosefac" data-fac="'+f.id+'">Lead the '+esc(f.name)+'</button>')+'</article>'}).join('')+'</div></div>',true)}
-function cdeckPile(){return '<span class="cdeck" title="Contract deck: '+s.cdeck.length+' left" style="--tile:url('+SP.backURL('contract')+')"><i></i><i></i><i><img class="px" src="'+SP.logoURL()+'" alt=""></i><b>'+s.cdeck.length+'</b></span>'}
+function cdeckPile(){const L=E.contractsLeft(s),tiers=s.contractMode==='tiers',n=L.reduce((a,b)=>a+b,0);
+ return '<span class="cdeck" title="'+(tiers?'Contract decks left: tier I '+L[0]+', tier II '+L[1]+', tier III '+L[2]:'Contract deck: '+n+' left')+'" style="--tile:url('+SP.backURL('contract')+')"><i></i><i></i><i><img class="px" src="'+SP.logoURL()+'" alt=""></i><b>'+n+'</b></span>'
+  +(tiers?'<span class="ctiers">'+L.map((v,i)=>'<span class="ctier t'+(i+1)+'">'+['I','II','III'][i]+'</span>'+v).join(' ')+'</span>':'')}
 /* card backs: crew (every captain's own deck), contract and market, each with the logo and title */
 const BACKLABEL={crew:'Crew deck',contract:'Contract',market:'Market'};
 function backEl(kind,o){o=o||{};return '<div class="pc cback k-'+kind+' notch'+(o.cls?' '+o.cls:'')+'" style="--tile:url('+SP.backURL(kind)+')'+(o.style?';'+o.style:'')+'"'+(o.attrs||'')+'><div class="cbin"><img class="px" src="'+SP.logoURL()+'" alt=""><b>SMUGGLERS RUN</b><small>'+(o.label||BACKLABEL[kind])+'</small></div></div>'}
@@ -2293,7 +2316,7 @@ function phase(){
 function rules(){modal('<div class="eyebrow">How Smugglers Run works</div><h2>Every purchase changes your next hand.</h2><div class="cols2">'
  +'<p><b class="acc">Deck.</b> Each captain starts with 4 Scrip, 3 Fuel Drums, 2 Ore Samples and 1 Hold Rig, and draws 5 cards per turn. Credits only come from played cards.</p>'
  +'<p><b class="acc">Playing cards.</b> Resource cards are unlimited. Order cards (anything that draws, adds cargo, combat or deals) use one order; the default is two orders per turn. Draw effects resolve at once. Quartermaster (costs 3) draws 2 and gives its order back, so it costs no orders, though you need one free to play it.</p>'
- +'<p><b class="acc">Contracts.</b> The shared board holds 3 to 5 jobs. Pay the listed fuel, ore, tech, credits and combat, plus cargo space equal to ore + tech. Your base space is 1, so play Hold Rigs and Barges to carry more. Each delivery uses its space for the rest of the turn. A replacement appears immediately.</p>'
+ +'<p><b class="acc">Contracts.</b> The shared board holds 3 to 5 jobs. Pay the listed fuel, ore, tech, credits and combat, plus cargo space equal to ore + tech. Your base space is 1, so play Hold Rigs and Barges to carry more. Each delivery uses its space for the rest of the turn. A replacement appears immediately.'+(s&&s.contractMode==='tiers'?' <b>Tier board (this game):</b> contracts come from three decks, tier I (up to 13 favor), tier II (14 to 25) and tier III (26+). Each board spot always holds the same tier ('+E.tierSlots(s.boardSize).map(t=>['I','II','III'][t-1]).join(' · ')+') and is refilled from that tier\'s deck.':'')+'</p>'
  +'<p><b class="acc">Market.</b> Six core cards are in every game. A Standard market adds 6 random specialists (always one costing 5 or more and one extra combat card); a Full market offers all 16.</p>'
  +'<p><b class="acc">Taking back.</b> Back takes back your last card play, one step at a time, until you buy, deliver, patrol, cash in, scrap, hit a boss or end your turn. A card that drew cards cannot be taken back, since you have seen the new cards. With other human captains in the game, every one of them must agree; against computer captains it is instant.</p>'
  +'<p><b class="acc">Advanced cards.</b> Fusion Reactor, Hidden Compartments, Quantum Core and Deep-Core Drill are specialists bought with credits <i>plus</i> 2 of the resource they upgrade (fuel, cargo space, tech or ore), paid from your pool that turn. They are free-to-play resource cards: +4 fuel, 1 cargo and 1 credit; +3 cargo and 2 credits; +4 tech; +3 ore and 1 cargo.</p>'
@@ -2366,7 +2389,7 @@ function encyclopedia(sec){sec=sec||'cards';
  if(sec==='cards')h='<p class="mute">Every card you can buy. The 6 <b>core</b> cards are in every game; in a Standard market, 6 random <b>specialists</b> join them (always one costing 5+ and one extra combat card). Bought cards go to your discard pile and show up in later hands.</p><ul class="enc">'+marketList(E.MARKET.slice()).map(k=>card(k).replace('<div class="kind">','<div class="kind">'+(isSpec(k)?'<span class="enctag spec">Specialist</span>':'<span class="enctag">Core</span>')+(s&&screen==='game'&&E.offered(s).includes(k)&&isSpec(k)?'<span class="enctag on">In this game</span>':''))).join('')+'</ul>';
  else if(sec==='start')h='<p class="mute">Every captain starts with these 10 cards: 4 Scrip, 3 Fuel Drums, 2 Ore Samples and 1 Hold Rig.</p><ul class="enc">'+['scrip','drum','sample','rig'].map(card).join('')+'</ul>';
  else if(sec==='factions')h='<p class="mute">With <b>Factions</b> on (setup option), each captain picks a faction on their first turn, in turn order, from a screen showing every faction; each faction can be chosen once, and computer captains pick at random. Your faction\'s signature card goes straight to your discard pile, and its leader joins your discard pile at the start of round '+E.LEADER_ROUND+'. Leaders all do the same thing: an order that draws 2 cards and gives 2 orders back (+1 overall). They cannot be scrapped. Faction cards are never in the market.</p><ul class="enc facenc">'+E.FACTIONS.map(f=>{const c=E.CARDS[f.card];return '<li style="--fc:'+f.color+'"><img class="px" src="'+SP.factionURL(f.id)+'" width="56" height="56" alt=""><div><div class="kind">Faction</div><b>'+esc(f.name)+'</b><span>'+esc(f.about)+'</span></div><div class="facsig"><img class="px" src="'+SP.cardURL(f.card)+'" width="88" height="52" alt=""><div><b>'+esc(c.n)+'</b><span>'+(c.cat==='res'?'Resource · free to play':'Order')+'. '+esc(c.t)+'</span></div></div><div class="facsig"><img class="px" src="'+SP.cardURL(f.leader)+'" width="88" height="52" alt=""><div><b>'+esc(E.CARDS[f.leader].n)+'</b><span>Leader, from round '+E.LEADER_ROUND+'. Order: '+esc(E.CARDS[f.leader].t)+'</span></div></div></li>'}).join('')+'</ul>';
- else if(sec==='contracts')h='<p class="mute">The '+E.TEMPLATES.length+' contract types (most appear 3 times in the contract deck; the four worth 30+ favor appear twice). Pay the listed resources plus cargo space equal to ore + tech. Contracts worth over 13 favor appear from round 5, and over 20 from round 9.</p><ul class="enc">'+E.TEMPLATES.map((t,i)=>'<li><img class="px" src="'+SP.sceneURL(t.dest,i)+'" width="88" height="52" alt=""><div><div class="kind">To '+esc(t.dest)+' · '+(t.req.combat?'Armed':'Freight')+'</div><b>'+esc(t.name)+'</b><div class="reqs">'+req(t)+'</div></div><strong>'+icon('star',1.6)+'+'+t.profit+'</strong></li>').join('')+'</ul>';
+ else if(sec==='contracts')h='<p class="mute">The '+E.TEMPLATES.length+' contract types (most appear 3 times in the contract deck; the four worth 30+ favor appear twice). Pay the listed resources plus cargo space equal to ore + tech. '+(s&&s.contractMode==='tiers'?'This game uses the tier board: tier I up to 13 favor, tier II 14 to 25, tier III 26+, each spot refilled from its own tier.':'Contracts worth over 13 favor appear from round 5, and over 20 from round 9. With the tier board option, they are split into tiers I (up to 13), II (14 to 25) and III (26+).')+'</p><ul class="enc">'+E.TEMPLATES.map((t,i)=>'<li><img class="px" src="'+SP.sceneURL(t.dest,i)+'" width="88" height="52" alt=""><div><div class="kind">Tier '+['I','II','III'][E.tierOf(t)-1]+' · To '+esc(t.dest)+' · '+(t.req.combat?'Armed':'Freight')+'</div><b>'+esc(t.name)+'</b><div class="reqs">'+req(t)+'</div></div><strong>'+icon('star',1.6)+'+'+t.profit+'</strong></li>').join('')+'</ul>';
  else if(sec==='threats')h='<p class="mute">With threats on, a boss arrives every '+E.BOSS_EVERY+' rounds, starting in round '+E.BOSS_EVERY+', drawn at random from the six below. Each pirate patrol pushes the next boss back '+E.PATROL_DELAY+' round, at most '+E.MAX_DELAY+' rounds per boss. While one is active no contracts can be delivered. Spend combat (1 damage each, double with a Weapons Officer) or hire mercenaries (usually '+E.MERC+' credits per damage). Beaten: +1 favor per damage dealt, +'+E.FINAL_BLOW+' for the final blow. Survives its deadline (usually '+E.BOSS_ROUNDS+' rounds): raids every captain for '+E.RAID+' favor, double for whoever dealt the least damage.</p><ul class="enc">'+E.BOSS_KEYS.map(k=>{const b=E.BOSSES[k];return '<li><img class="px" src="'+SP.bossURL(k)+'" width="88" height="52" alt=""><div><div class="kind">Pirate boss</div><b>'+b.name+'</b><span>'+b.trait+'</span></div></li>'}).join('')+'</ul>';
  else h='<ul class="enc moves">'
   +'<li><img class="px" src="'+SP.iconURL('combat')+'" width="40" height="40" alt=""><div><b>Pirate patrol</b><span>Spend 3 combat and 1 fuel for +'+PV()+' favor. Once per turn. While a boss is still coming, it also delays it 1 round and reveals which boss it is to you alone.</span></div><strong>'+icon('star',1.6)+'+'+PV()+'</strong></li>'
@@ -2413,7 +2436,7 @@ function endAsk(){if(!s||screen!=='game'||!E.live(s))return;s.warned=s.warned||{
  modal('<h2>End your turn?</h2><p>Unspent resources expire. Your hand and played cards go to discard, then you draw a new hand of 5. This reminder only appears on your first turn.</p><div class="btns"><button class="primary" data-a="end">End turn</button><button data-a="close">Cancel</button></div>')}
 
 /* ---------- events ---------- */
-document.addEventListener('change',e=>{const k=e.target.id;if(k in cfg&&k!=='names'&&screen==='setup'){collect();cfg[k]=k==='winMode'||k==='cpuSpeed'||k==='market'||k==='order'?e.target.value:Number(e.target.value);
+document.addEventListener('change',e=>{const k=e.target.id;if(k in cfg&&k!=='names'&&screen==='setup'){collect();cfg[k]=k==='winMode'||k==='cpuSpeed'||k==='market'||k==='order'||k==='contractMode'?e.target.value:Number(e.target.value);
  if(k==='humans'){cfg.bots=Math.min(cfg.bots,6-cfg.humans);if(cfg.humans+cfg.bots<2)cfg.bots=1}renderSetup()}});
 /* ---------- sound: one Sound button opens a panel with All sound, Music and Effects ---------- */
 function musicUI(){const b=$('snd');if(!b)return;const mu=typeof musicWanted==='undefined'?Music.on:musicWanted,st=!Music.allOn?'muted':!mu&&!Music.fxOn?'off':!mu?'effects only':!Music.fxOn?'music only':'';
@@ -2598,7 +2621,7 @@ function joinScreen(msg){screen='setup';hide();$('status').innerHTML='';
 
 const SETTINGS=[['actionLimit','Orders per turn',[[2,'Two orders (recommended)'],[0,'Unlimited']]],['winMode','Victory',[['rounds','Highest favor after set rounds'],['profit','Race to a favor target']]],
  ['rounds','Run length',[[10,'10 rounds'],[12,'12 rounds'],[16,'16 rounds (recommended)'],[20,'20 rounds']]],['target','Favor target',[[50,'50 favor'],[80,'80 favor'],[120,'120 favor']]],
- ['boardSize','Contract board',[[3,'3 contracts'],[4,'4 contracts'],[5,'5 contracts']]],['patrolReward','Pirate patrol reward',[[5,'+5 favor (standard)'],[4,'+4 favor'],[3,'+3 favor'],[2,'+2 favor'],[1,'+1 favor']]],['slowPenalty','Slow-play penalty',[[false,'Off'],[true,'On: −5 favor for the slowest captain if well over the table']]],['factions','Factions',[[false,'Off'],[true,'On: each captain picks a faction']]],['order','Turn order',[['listed','In order of joining'],['random','Random']]],['market','Card market',[['standard','Standard: 6 core + 6 random specialists'],['full','Full: every card']]],['threats','Pirate threats',[[true,'On: boss battles (recommended)'],[false,'Off']]]];
+ ['boardSize','Contract board',[[3,'3 contracts'],[4,'4 contracts'],[5,'5 contracts']]],['contractMode','Contract board',[['classic','Classic: one easy contract always, bigger ones unlock by round'],['tiers','Tiers: separate easy, medium and big decks (1 / 2 / 1 on 4 contracts)']]],['patrolReward','Pirate patrol reward',[[5,'+5 favor (standard)'],[4,'+4 favor'],[3,'+3 favor'],[2,'+2 favor'],[1,'+1 favor']]],['slowPenalty','Slow-play penalty',[[false,'Off'],[true,'On: −5 favor for the slowest captain if well over the table']]],['factions','Factions',[[false,'Off'],[true,'On: each captain picks a faction']]],['order','Turn order',[['listed','In order of joining'],['random','Random']]],['market','Card market',[['standard','Standard: 6 core + 6 random specialists'],['full','Full: every card']]],['threats','Pirate threats',[[true,'On: boss battles (recommended)'],[false,'Off']]]];
 function lobbyScreen(p){screen='setup';const host=p.you.host,S=p.settings;
  const fields=SETTINGS.filter(([k])=>!(k==='rounds'&&S.winMode!=='rounds')&&!(k==='target'&&S.winMode!=='profit')).map(([k,label,opts])=>'<div><label for="ol_'+k+'">'+label+'</label>'+(host
   ?'<select id="ol_'+k+'" data-ol="'+k+'">'+opts.map(([v,l])=>'<option value="'+v+'"'+(String(S[k])===String(v)?' selected':'')+'>'+l+'</option>').join('')+'</select>'
@@ -2660,7 +2683,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   if(op==='leave'&&r.ok){forget();joinScreen('')}return}
 },true);
 document.addEventListener('change',async e=>{const k=e.target.dataset&&e.target.dataset.ol;if(!k)return;e.stopImmediatePropagation();
- let v=e.target.value;v=k==='winMode'||k==='market'||k==='order'?v:k==='threats'||k==='factions'||k==='slowPenalty'?v==='true':Number(v);const r=await post('/api/lobby',{op:'settings',settings:{[k]:v}});if(!r.ok)notify(r.error)},true);
+ let v=e.target.value;v=k==='winMode'||k==='market'||k==='order'||k==='contractMode'?v:k==='threats'||k==='factions'||k==='slowPenalty'?v==='true':Number(v);const r=await post('/api/lobby',{op:'settings',settings:{[k]:v}});if(!r.ok)notify(r.error)},true);
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='olname'){e.preventDefault();const b=document.querySelector('[data-a=oljoin]');if(b)b.click()}});
 
 /* ---------- start ---------- */

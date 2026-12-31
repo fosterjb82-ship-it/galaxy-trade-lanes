@@ -815,3 +815,8 @@ body.withbar{padding-bottom:calc(10px + 54px)}
 .bands>.band{overflow:hidden}
 .mgrid{overflow-y:auto;scrollbar-width:thin}
 .hband{position:relative;z-index:2}
+/* tier board */
+.badge.ctier{position:absolute;left:8px;top:8px;min-width:36px;padding:2px 10px;text-align:center;font:700 22px/1.1 var(--disp);letter-spacing:.06em;background:#05080fe6;border:2px solid currentColor}
+.ctier.t1{color:#7fd08a}.ctier.t2{color:#5aa6f0}.ctier.t3{color:#f0a63c}
+.ctiers{display:inline-flex;gap:8px;align-items:center;font:600 12px var(--mono);color:var(--mute)}
+.ctiers .ctier{font:700 12px var(--disp);padding:0 5px;border:1px solid currentColor;margin-right:3px}

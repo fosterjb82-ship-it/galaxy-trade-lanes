@@ -18,7 +18,7 @@ const MAX_PLAYERS = 6, WAIT_MS = 25000;
 
 /* ---------------- table state ---------------- */
 const id = n => crypto.randomBytes(n).toString('hex');
-const defaults = () => ({ actionLimit: 2, winMode: 'rounds', rounds: 16, target: 80, boardSize: 4, threats: true, market: 'standard', order: 'listed', factions: false, slowPenalty: false, patrolReward: 5 });
+const defaults = () => ({ actionLimit: 2, winMode: 'rounds', rounds: 16, target: 80, boardSize: 4, threats: true, market: 'standard', order: 'listed', factions: false, slowPenalty: false, patrolReward: 5, contractMode: 'classic' });
 let T = { server: id(4), hostKey: id(6), version: 1, players: [], hostToken: null, settings: defaults(), game: null, notice: '' };
 try { const saved = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8')); if (saved && saved.server) { T = saved; T.version++; if (T.game) E.migrate(T.game); } } catch (e) { /* fresh table */ }
 const seen = {};                       // token -> last time this browser was heard from
@@ -70,7 +70,7 @@ const online = p => Date.now() - (seen[p.token] || 0) < 40000;
 function viewFor(seat) {
   const g = T.game; if (!g) return null;
   const v = JSON.parse(JSON.stringify(g));
-  delete v.seed; delete v.bossOrder; v.cdeck = v.cdeck.map(() => 0);
+  delete v.seed; delete v.bossOrder; v.cdeck = v.cdeck.map(() => 0); if (v.tdeck) for (const t in v.tdeck) v.tdeck[t] = v.tdeck[t].map(() => 0);
   v.undo = (v.undo || []).map(e => ({ what: e.what }));   // take-back snapshots hold every hidden card: names only
   if (!v.over) v.players.forEach((p, i) => {
     if (i === seat) { p.deck.sort(); return; }
@@ -157,6 +157,7 @@ function lobby(tok, op, body) {
     if (typeof s.factions === 'boolean') S.factions = s.factions;
     if (typeof s.slowPenalty === 'boolean') S.slowPenalty = s.slowPenalty;
     if (E.PATROL_VALUES.includes(s.patrolReward)) S.patrolReward = s.patrolReward;
+    if (['classic', 'tiers'].includes(s.contractMode)) S.contractMode = s.contractMode;
     changed(); return { ok: true };
   }
   if (op === 'kick') {
